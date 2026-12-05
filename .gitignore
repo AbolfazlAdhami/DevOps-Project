@@ -1,0 +1,263 @@
+# =============================================================================
+# OS JUNK
+# =============================================================================
+# macOS
+.DS_Store
+.DS_Store?
+._*
+.AppleDouble
+.LSOverride
+.Spotlight-V100
+.Trashes
+.fseventsd
+.TemporaryItems
+# Linux
+.directory
+.Trash-*
+.nfs*
+*~
+# Windows
+Thumbs.db
+Thumbs.db:encryptable
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+
+# =============================================================================
+# EDITORS / IDEs
+# =============================================================================
+.vscode/
+!.vscode/settings.json.example
+.idea/
+*.iml
+*.swp
+*.swo
+*.swn
+*.sublime-workspace
+*.sublime-project
+.vim/
+.netrwhist
+*.code-workspace
+
+# =============================================================================
+# SCRIPT OUTPUT / RUNTIME ARTEFACTS
+# =============================================================================
+*.log
+logs/
+server-logs/
+output/
+reports/
+tmp/
+temp/
+*.tmp
+*.temp
+*.bak
+*.backup
+*.old
+*.pid
+*.seed
+*.pid.lock
+nohup.out
+*.out
+!sample-output/*.log
+!docs/**/*.log
+
+# =============================================================================
+# SECRETS & CREDENTIALS  (never commit these)
+# =============================================================================
+.env
+.env.*
+!.env.example
+!.env.sample
+!.env.template
+*.pem
+*.key
+*.p12
+*.pfx
+*.p8
+*.jks
+*.keystore
+id_rsa
+id_rsa.*
+id_dsa
+id_ecdsa
+id_ed25519
+*.ppk
+*_rsa
+*_ed25519
+known_hosts
+.netrc
+.npmrc
+.pypirc
+secrets/
+secret/
+credentials
+credentials.json
+service-account*.json
+*-sa.json
+.vault_pass
+.vault-pass
+vault-password*
+*.ovpn
+*.kdbx
+*.secret
+.aws/
+.azure/
+.gcloud/
+kubeconfig
+kubeconfig*
+*.kubeconfig
+.kube/config
+
+# =============================================================================
+# TERRAFORM / OPENTOFU
+# =============================================================================
+.terraform/
+.terraform.d/
+*.tfstate
+*.tfstate.*
+*.tfstate.backup
+crash.log
+crash.*.log
+*.tfvars
+*.tfvars.json
+!example.tfvars
+!terraform.tfvars.example
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+.terraformrc
+terraform.rc
+# NOTE: .terraform.lock.hcl SHOULD be committed — do not ignore it
+
+# =============================================================================
+# ANSIBLE
+# =============================================================================
+*.retry
+ansible-inventory-*.ini
+.vault_pass*
+facts_cache/
+ansible_facts/
+collections/ansible_collections/
+
+# =============================================================================
+# PACKER / VAGRANT
+# =============================================================================
+packer_cache/
+*.box
+.vagrant/
+vagrant-*.log
+
+# =============================================================================
+# DOCKER / COMPOSE
+# =============================================================================
+docker-compose.override.yml
+docker-compose.override.yaml
+compose.override.yml
+.docker/
+*.env.docker
+
+# =============================================================================
+# KUBERNETES / HELM
+# =============================================================================
+*.tgz
+charts/*/charts/
+Chart.lock
+helmfile.lock
+*-secret.yaml
+*-secret.yml
+!*-secret.example.yaml
+
+# =============================================================================
+# PYTHON (common for DevOps tooling)
+# =============================================================================
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+dist/
+*.egg-info/
+.eggs/
+.venv/
+venv/
+env/
+ENV/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.tox/
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+*.cover
+pip-log.txt
+.python-version
+
+# =============================================================================
+# NODE (tooling / CDK / Pulumi)
+# =============================================================================
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+.yarn/
+.pnp.*
+.npm/
+
+# =============================================================================
+# GO / COMPILED BINARIES
+# =============================================================================
+*.o
+*.a
+*.exe
+*.dll
+*.dylib
+*.test
+vendor/
+# Careful: only ignore /bin at root if it holds build output, not your scripts
+/bin/
+/dist/
+
+# =============================================================================
+# ARCHIVES / LARGE ARTEFACTS
+# =============================================================================
+*.zip
+*.tar
+*.tar.gz
+*.tar.bz2
+*.tar.xz
+*.tgz
+*.rar
+*.7z
+*.iso
+*.img
+*.qcow2
+*.vmdk
+*.vdi
+!tests/fixtures/*.tar.gz
+
+# =============================================================================
+# DATABASE DUMPS / LOCAL DATA
+# =============================================================================
+*.sqlite
+*.sqlite3
+*.db
+*.dump
+data/
+!tests/data/
+
+# =============================================================================
+# CI / MISC
+# =============================================================================
+.cache/
+coverage/
+.nyc_output/
+*.lcov
+.history/
+*.patch
+!patches/*.patch
