@@ -1,0 +1,21 @@
+Ubuntu 24.04.5 LTS
+aarch64
+jq	1.7.1-3ubuntu0.24.04.3	install ok installed
+python3	3.12.3-0ubuntu2.1	install ok installed
+tar	1.35+dfsg-3ubuntu0.4	install ok installed
+Reading package lists...
+Building dependency tree...
+Reading state information...
+jq is already the newest version (1.7.1-3ubuntu0.24.04.3).
+jq set to manually installed.
+0 upgraded, 0 newly installed, 0 to remove and 30 not upgraded.
+jq-1.7
+NOTE: This is only a simulation!
+      apt-get needs root privileges for real execution.
+      Keep also in mind that locking is deactivated,
+      so don't depend on the relevance to the real current situation!
+Reading package lists...
+Building dependency tree...
+Reading state information...
+jq is already the newest version (1.7.1-3ubuntu0.24.04.3).
+0 upgraded, 0 newly installed, 0 to remove and 30 not upgraded.
