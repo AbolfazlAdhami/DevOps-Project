@@ -1,0 +1,6 @@
+== evidence 1: blue stopped cleanly ==
+blue_pid=2219 worker=blue level=INFO code=STOPPED
+== evidence 2: no process with the old blue PID (no rows below) ==
+== evidence 3: green is still alive with its own PID and --name green ==
+    PID    PPID USER     STAT COMMAND
+   2220    1915 ubuntu   S    python3 -u queue_report.py watch --name green --events fixtures/green.events
