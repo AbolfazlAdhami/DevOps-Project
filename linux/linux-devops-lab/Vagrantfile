@@ -1,0 +1,22 @@
+Vagrant.configure("2") do |config|
+  # Debian 12 ARM64 UTM box
+  config.vm.box = "utm/bookworm"
+  config.vm.box_version = "0.0.2"
+
+  # First application server
+  config.vm.hostname = "stapp01"
+  config.vm.boot_timeout = 600
+
+  # UTM configuration
+  config.vm.provider "utm" do |utm|
+    utm.name = "stapp01"
+    utm.cpus = 1
+    utm.memory = 1024
+  end
+
+  # Ansible provisioning
+  config.vm.provision "ansible" do |ansible|
+    ansible.playbook = "setup_lab.yml"
+    ansible.verbose = "v"
+  end
+end

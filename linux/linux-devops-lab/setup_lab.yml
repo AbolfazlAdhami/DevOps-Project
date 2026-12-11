@@ -1,0 +1,83 @@
+---
+- name: Configure Linux Training Lab
+  hosts: all
+  become: true
+
+  tasks:
+    # Scenario 1: Non-interactive service account
+    - name: Create deploy_bot user
+      ansible.builtin.user:
+        name: deploy_bot
+        shell: /usr/sbin/nologin
+        state: present
+        comment: "Automated Deployment Service Account"
+
+    # Scenario 2: Temporary account
+    - name: Create temp_auditor user
+      ansible.builtin.user:
+        name: temp_auditor
+        expires: 1798675200
+        state: present
+        comment: "Temporary Audit Account"
+
+    # Scenario 3: SSH hardening
+    - name: Disable direct root SSH login
+      ansible.builtin.lineinfile:
+        path: /etc/ssh/sshd_config
+        regexp: "^#?PermitRootLogin"
+        line: "PermitRootLogin no"
+        state: present
+        validate: "/usr/sbin/sshd -t -f %s"
+      notify: Restart SSH
+
+    # Scenario 4: Backup script
+    - name: Create backup script
+      ansible.builtin.copy:
+        dest: /usr/local/sbin/daily_backup.sh
+        content: |
+          #!/bin/bash
+          echo "Backup executed at $(date)" >> /var/log/backup_execution.log
+        owner: root
+        group: root
+        mode: "0755"
+
+    # Scenario 5: AppArmor
+    - name: Install AppArmor
+      ansible.builtin.apt:
+        name: apparmor
+        state: present
+        update_cache: true
+
+    - name: Enable and start AppArmor
+      ansible.builtin.systemd:
+        name: apparmor
+        enabled: true
+        state: started
+
+    # Scenario 6: Install and enable Cron
+    - name: Install cron package
+      ansible.builtin.apt:
+        name: cron
+        state: present
+        update_cache: true
+
+    - name: Enable and start cron service
+      ansible.builtin.systemd:
+        name: cron
+        enabled: true
+        state: started
+
+    # Schedule daily backup
+    - name: Schedule daily backup
+      ansible.builtin.cron:
+        name: "Run daily system backup"
+        user: root
+        minute: "0"
+        hour: "0"
+        job: "/usr/local/sbin/daily_backup.sh"
+
+  handlers:
+    - name: Restart SSH
+      ansible.builtin.service:
+        name: ssh
+        state: restarted
