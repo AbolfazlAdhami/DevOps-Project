@@ -1,8 +1,0 @@
-app/
-app/queue_report.py
-config/
-config/staging.json
-config/development.json
-config/production.json
-data/
-data/jobs.csv

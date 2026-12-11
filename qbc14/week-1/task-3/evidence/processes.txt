@@ -1,3 +1,0 @@
-    PID    PPID USER     STAT %CPU   RSS COMMAND
-   2219    1915 ubuntu   S     1.1 12308 python3 -u queue_report.py watch --name blue --events fixtures/blue.events
-   2220    1915 ubuntu   S     0.9 12348 python3 -u queue_report.py watch --name green --events fixtures/green.events

@@ -1,6 +1,0 @@
-uid=999(qbc14w1run) gid=988(qbc14w1run) groups=988(qbc14w1run)
-uid=997(qbc14w1other) gid=987(qbc14w1other) groups=987(qbc14w1other)
-750 root qbc14w1run /var/tmp/qbc14-w1-c.cMHofWm4/config
-600 root qbc14w1run /var/tmp/qbc14-w1-c.cMHofWm4/config/settings.json
-750 root qbc14w1run /var/tmp/qbc14-w1-c.cMHofWm4/state
-644 root root /var/tmp/qbc14-w1-c.cMHofWm4/queue_report.py

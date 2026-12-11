@@ -1,7 +1,0 @@
-qbc14w1run sudo -u qbc14w1run -- test -r /var/tmp/qbc14-w1-c.cMHofWm4/config/settings.json allowed
-qbc14w1run sudo -u qbc14w1run -- test -w /var/tmp/qbc14-w1-c.cMHofWm4/config/settings.json denied
-qbc14w1run sudo -u qbc14w1run -- test -w /var/tmp/qbc14-w1-c.cMHofWm4/queue_report.py denied
-qbc14w1run sudo -u qbc14w1run -- test -w /var/tmp/qbc14-w1-c.cMHofWm4/state allowed
-qbc14w1other sudo -u qbc14w1other -- test -r /var/tmp/qbc14-w1-c.cMHofWm4/config/settings.json denied
-qbc14w1other sudo -u qbc14w1other -- test -r /var/tmp/qbc14-w1-c.cMHofWm4/state/report.json denied
-qbc14w1other sudo -u qbc14w1other -- test -w /var/tmp/qbc14-w1-c.cMHofWm4/state denied

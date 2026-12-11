@@ -1,2 +1,0 @@
-exit=1
-The probe worker did not reach READY: the events file fixtures/missing.events does not exist, so it exited with FileNotFoundError before logging READY.
