@@ -13,16 +13,3 @@ Each project lives in its own directory with dedicated documentation.
 
 A Bash script that analyses basic server performance stats on any Linux machine...
 
-# Multi-Container Application
-
-> 🔗 **Roadmap.sh Project:** [https://roadmap.sh/projects/multi-container-service](https://roadmap.sh/projects/multi-container-service)
-
-Use Docker Compose to run a multi-container application
-
-
-# Basic Dockerfile
-
-> 🔗 **Roadmap.sh Project:** [https://roadmap.sh/projects/basic-dockerfile](https://roadmap.sh/projects/basic-dockerfile)
-
-Build a basic Dockerfile to create a Docker image.
-
