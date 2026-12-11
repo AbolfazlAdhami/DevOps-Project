@@ -12,3 +12,9 @@ Each project lives in its own directory with dedicated documentation.
 > 🔗 **Roadmap.sh Project:** [https://roadmap.sh/projects/server-stats](https://roadmap.sh/projects/server-stats)
 
 A Bash script that analyses basic server performance stats on any Linux machine...
+
+# Multi-Container Application
+
+> 🔗 **Roadmap.sh Project:** [https://roadmap.sh/projects/multi-container-service](https://roadmap.sh/projects/multi-container-service)
+
+Use Docker Compose to run a multi-container application
