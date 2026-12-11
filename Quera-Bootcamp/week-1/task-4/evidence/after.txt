@@ -1,0 +1,4 @@
+750 root qbc14w1run /var/tmp/qbc14-w1-c.cMHofWm4/config
+640 root qbc14w1run /var/tmp/qbc14-w1-c.cMHofWm4/config/settings.json
+770 root qbc14w1run /var/tmp/qbc14-w1-c.cMHofWm4/state
+644 root root /var/tmp/qbc14-w1-c.cMHofWm4/queue_report.py

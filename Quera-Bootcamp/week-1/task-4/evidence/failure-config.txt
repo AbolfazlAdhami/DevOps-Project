@@ -1,0 +1,2 @@
+level=ERROR type=PermissionError detail=Permission denied: /var/tmp/qbc14-w1-c.cMHofWm4/config/settings.json
+exit=1
