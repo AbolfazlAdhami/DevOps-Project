@@ -1,0 +1,36 @@
+{
+  "receiver": "webhook-alerts",
+  "status": "firing",
+  "alerts": [
+    {
+      "status": "firing",
+      "labels": {
+        "alertname": "HighCPUUsage",
+        "team": "platform",
+        "severity": "warning",
+        "instance": "node-01"
+      },
+      "annotations": {
+        "summary": "CPU usage is above threshold",
+        "description": "CPU usage has remained above 80% for five minutes."
+      },
+      "startsAt": "2026-01-01T12:00:00Z",
+      "endsAt": "0001-01-01T00:00:00Z",
+      "generatorURL": "http://prometheus.example/graph"
+    }
+  ],
+  "groupLabels": {
+    "alertname": "HighCPUUsage"
+  },
+  "commonLabels": {
+    "team": "platform",
+    "severity": "warning"
+  },
+  "commonAnnotations": {
+    "summary": "CPU usage is above threshold"
+  },
+  "externalURL": "http://alertmanager.example",
+  "version": "4",
+  "groupKey": "{}:{alertname=\"HighCPUUsage\"}",
+  "truncatedAlerts": 0
+}
