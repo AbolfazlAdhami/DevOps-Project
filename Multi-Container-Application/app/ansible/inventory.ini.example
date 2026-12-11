@@ -1,0 +1,2 @@
+[todo]
+todo-server ansible_host=YOUR_SERVER_IP ansible_user=root

@@ -1,0 +1,9 @@
+node_modules/
+.env
+coverage/
+.DS_Store
+.terraform/
+*.tfstate
+*.tfstate.*
+terraform.tfvars
+ansible/inventory.ini

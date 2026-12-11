@@ -1,0 +1,64 @@
+---
+- name: Configure Todo API server
+  hosts: todo
+  become: true
+  vars:
+    app_dir: /opt/todo-api
+    docker_compose_version: v2.29.7
+  tasks:
+    - name: Install Docker and Compose plugin
+      ansible.builtin.apt:
+        name:
+          - docker.io
+          - docker-compose-v2
+        state: present
+        update_cache: true
+
+    - name: Enable and start Docker
+      ansible.builtin.service:
+        name: docker
+        state: started
+        enabled: true
+
+    - name: Create application directory
+      ansible.builtin.file:
+        path: "{{ app_dir }}"
+        state: directory
+        mode: "0755"
+
+    - name: Copy production Compose configuration
+      ansible.builtin.copy:
+        src: ../docker-compose.prod.yml
+        dest: "{{ app_dir }}/docker-compose.yml"
+        mode: "0644"
+
+    - name: Copy Nginx configuration
+      ansible.builtin.copy:
+        src: ../nginx/nginx.conf
+        dest: "{{ app_dir }}/nginx.conf"
+        mode: "0644"
+
+    - name: Create Nginx configuration directory
+      ansible.builtin.file:
+        path: "{{ app_dir }}/nginx"
+        state: directory
+        mode: "0755"
+
+    - name: Place Nginx config in expected location
+      ansible.builtin.copy:
+        src: ../nginx/nginx.conf
+        dest: "{{ app_dir }}/nginx/nginx.conf"
+        mode: "0644"
+
+    - name: Login to Docker Hub when credentials are provided
+      community.docker.docker_login:
+        username: "{{ dockerhub_username }}"
+        password: "{{ dockerhub_token }}"
+      when: dockerhub_username is defined and dockerhub_token is defined
+      no_log: true
+
+    - name: Pull and run production services
+      community.docker.docker_compose_v2:
+        project_src: "{{ app_dir }}"
+        state: present
+        pull: always

@@ -1,0 +1,4 @@
+do_token     = "replace-me"
+ssh_key_name = "your-digitalocean-ssh-key-name"
+# Set this to your public IP CIDR instead of allowing SSH from everywhere.
+ssh_source_addresses = ["203.0.113.10/32"]

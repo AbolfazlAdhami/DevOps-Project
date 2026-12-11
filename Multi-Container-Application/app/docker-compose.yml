@@ -1,0 +1,52 @@
+services:
+
+  api:
+    build:
+      context: .
+      dockerfile: app/Dockerfile
+
+    container_name: todo-api
+
+    ports:
+      - "3000:3000"
+
+    environment:
+      PORT: 3000
+      MONGODB_URI: mongodb://mongo:27017/todo_db
+
+    depends_on:
+      mongo:
+        condition: service_healthy
+
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  mongo:
+    image: mongo:8
+
+    container_name: todo-mongo
+
+    volumes:
+      - mongo_data:/data/db
+
+    healthcheck:
+      test:
+        - CMD
+        - mongosh
+        - --quiet
+        - --eval
+        - "db.adminCommand('ping').ok"
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+    restart: unless-stopped
+
+volumes:
+  mongo_data:
