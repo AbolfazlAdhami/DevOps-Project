@@ -1,0 +1,24 @@
+== http://queue.week2.test:8080/health
+HTTP/1.0 200 OK
+Server: BaseHTTP/0.6 Python/3.12.3
+Date: Wed, 16 Dec 2026 14:39:31 GMT
+Content-Type: application/json
+Content-Length: 17
+
+{"status": "ok"}
+
+== http://missing.week2.test:8080/health
+curl: (6) Could not resolve host: missing.week2.test
+
+== http://queue.week2.test:8081/health
+curl: (7) Failed to connect to queue.week2.test port 8081 after 1 ms: Couldn't connect to server
+
+== http://queue.week2.test:8080/missing
+HTTP/1.0 404 Not Found
+Server: BaseHTTP/0.6 Python/3.12.3
+Date: Wed, 16 Dec 2026 14:39:31 GMT
+Content-Type: application/json
+Content-Length: 23
+
+{"error": "not found"}
+

@@ -1,0 +1,7 @@
+pid /run/qbc14-week02/nginx.pid;
+error_log /run/qbc14-week02/nginx-error.log info;
+events { worker_connections 64; }
+http {
+    access_log /run/qbc14-week02/nginx-access.log;
+    # Add the HTTP redirect and the HTTPS virtual host.
+}

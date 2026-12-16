@@ -1,0 +1,60 @@
+
+; <<>> DiG 9.18.39-0ubuntu0.24.04.9-Ubuntu <<>> @192.0.2.10 queue.week2.test
+; (1 server found)
+;; global options: +cmd
+;; Got answer:
+;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 25839
+;; flags: qr aa rd ra; QUERY: 1, ANSWER: 1, AUTHORITY: 0, ADDITIONAL: 1
+
+;; OPT PSEUDOSECTION:
+; EDNS: version: 0, flags:; udp: 1232
+;; QUESTION SECTION:
+;queue.week2.test.		IN	A
+
+;; ANSWER SECTION:
+queue.week2.test.	0	IN	A	192.0.2.10
+
+;; Query time: 0 msec
+;; SERVER: 192.0.2.10#53(192.0.2.10) (UDP)
+;; WHEN: Wed Dec 16 18:11:41 +0330 2026
+;; MSG SIZE  rcvd: 61
+
+
+; <<>> DiG 9.18.39-0ubuntu0.24.04.9-Ubuntu <<>> +tcp @192.0.2.10 queue.week2.test
+; (1 server found)
+;; global options: +cmd
+;; Got answer:
+;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 2767
+;; flags: qr aa rd ra; QUERY: 1, ANSWER: 1, AUTHORITY: 0, ADDITIONAL: 1
+
+;; OPT PSEUDOSECTION:
+; EDNS: version: 0, flags:; udp: 1232
+;; QUESTION SECTION:
+;queue.week2.test.		IN	A
+
+;; ANSWER SECTION:
+queue.week2.test.	0	IN	A	192.0.2.10
+
+;; Query time: 0 msec
+;; SERVER: 192.0.2.10#53(192.0.2.10) (TCP)
+;; WHEN: Wed Dec 16 18:11:41 +0330 2026
+;; MSG SIZE  rcvd: 61
+
+
+; <<>> DiG 9.18.39-0ubuntu0.24.04.9-Ubuntu <<>> @192.0.2.10 missing.week2.test
+; (1 server found)
+;; global options: +cmd
+;; Got answer:
+;; ->>HEADER<<- opcode: QUERY, status: NXDOMAIN, id: 55375
+;; flags: qr rd ra; QUERY: 1, ANSWER: 0, AUTHORITY: 0, ADDITIONAL: 1
+
+;; OPT PSEUDOSECTION:
+; EDNS: version: 0, flags:; udp: 1232
+;; QUESTION SECTION:
+;missing.week2.test.		IN	A
+
+;; Query time: 0 msec
+;; SERVER: 192.0.2.10#53(192.0.2.10) (UDP)
+;; WHEN: Wed Dec 16 18:11:41 +0330 2026
+;; MSG SIZE  rcvd: 47
+
