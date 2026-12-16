@@ -10,18 +10,8 @@ Your identification has been saved in /home/ubuntu/lab-keys/client-key
 Your public key has been saved in /home/ubuntu/lab-keys/client-key.pub
 The key fingerprint is:
 SHA256:nGU3OohevOS0Hs0TAZ09/UriXzzSvIYjv+yR7klo6jE ubuntu@qbc14-week2
-The key's randomart image is:
-+--[ED25519 256]--+
-|        .. o .   |
-|         .o o .  |
-|          + o. . |
-|       + = +... .|
-|      . S +. ooo |
-|     . = = oo.o+o|
-|      . =E+o =o.o|
-|       . .=o+o+o |
-|        oo  =O+  |
-+----[SHA256]-----+
+
+
 ## کانفیگ sshd
 ListenAddress 192.0.2.10
 Port 22
