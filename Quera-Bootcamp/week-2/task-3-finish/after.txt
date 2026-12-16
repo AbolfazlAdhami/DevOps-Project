@@ -1,0 +1,12 @@
+HTTP/1.1 200 OK
+Server: nginx/1.24.0 (Ubuntu)
+Date: Wed, 16 Dec 2026 20:46:40 GMT
+Content-Type: application/json
+Content-Length: 17
+Connection: keep-alive
+
+{"status": "ok"}
+
+
+== direct backend
+curl: (7) Failed to connect to 192.0.2.10 port 8000 after 0 ms: Couldn't connect to server

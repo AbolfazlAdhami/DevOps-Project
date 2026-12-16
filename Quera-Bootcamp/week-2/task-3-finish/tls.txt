@@ -1,0 +1,4 @@
+issuer=CN = QBC14 Week 2 disposable lab CA
+subject=CN = queue.week2.test
+X509v3 Subject Alternative Name: 
+    DNS:queue.week2.test
