@@ -1,0 +1,66 @@
+$ sudo bash ./deploy.sh v1.1.0
+probe-release: /opt/qbc14/week03/a/.staging.4OsRnI, expecting v1.1.0
+health   200 {"status":"ok","version":"v1.1.0","environment":"staging","database":"ok"}
+version  v1.1.0
+report   {"environment":"staging","processed":6,"flagged_ids":["J04","J05"]}
+result   ok
+deploy.sh: current -> releases/v1.1.0
+exit=0
+
+$ sudo /home/ubuntu/qbc14-week03/labctl inspect-current a
+current  -> releases/v1.1.0
+content  matches v1.1.0 (commit 27d9a8a)
+health   200 {"status":"ok","version":"v1.1.0","environment":"staging","database":"ok"}
+version  v1.1.0
+report   {"environment":"staging","processed":6,"flagged_ids":["J04","J05"]}
+result   ok
+exit=0
+
+$ sudo bash ./deploy.sh v1.1.0
+probe-release: /opt/qbc14/week03/a/releases/v1.1.0, expecting v1.1.0
+health   200 {"status":"ok","version":"v1.1.0","environment":"staging","database":"ok"}
+version  v1.1.0
+report   {"environment":"staging","processed":6,"flagged_ids":["J04","J05"]}
+result   ok
+deploy.sh: current already points to v1.1.0
+exit=0
+
+$ sudo /home/ubuntu/qbc14-week03/labctl inspect-current a
+current  -> releases/v1.1.0
+content  matches v1.1.0 (commit 27d9a8a)
+health   200 {"status":"ok","version":"v1.1.0","environment":"staging","database":"ok"}
+version  v1.1.0
+report   {"environment":"staging","processed":6,"flagged_ids":["J04","J05"]}
+result   ok
+exit=0
+
+$ sudo bash ./deploy.sh v9.9.9
+deploy.sh: the repository has no tag v9.9.9
+exit=1
+
+$ sudo /home/ubuntu/qbc14-week03/labctl inspect-current a
+current  -> releases/v1.1.0
+content  matches v1.1.0 (commit 27d9a8a)
+health   200 {"status":"ok","version":"v1.1.0","environment":"staging","database":"ok"}
+version  v1.1.0
+report   {"environment":"staging","processed":6,"flagged_ids":["J04","J05"]}
+result   ok
+exit=0
+
+$ sudo bash ./deploy.sh v1.2.0
+probe-release: /opt/qbc14/week03/a/.staging.bw42nl, expecting v1.2.0
+health   503 {"status":"error","version":"v1.2.0","environment":"staging","database":"error: relation \"job_attempts\" does not exist"}
+result   FAIL
+probe-release: health check failed (503): error: relation "job_attempts" does not exist
+deploy.sh: tests failed for v1.2.0
+exit=1
+
+$ sudo /home/ubuntu/qbc14-week03/labctl inspect-current a
+current  -> releases/v1.1.0
+content  matches v1.1.0 (commit 27d9a8a)
+health   200 {"status":"ok","version":"v1.1.0","environment":"staging","database":"ok"}
+version  v1.1.0
+report   {"environment":"staging","processed":6,"flagged_ids":["J04","J05"]}
+result   ok
+exit=0
+

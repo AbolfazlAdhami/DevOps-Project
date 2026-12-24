@@ -1,0 +1,1439 @@
+#!/usr/bin/env python3
+"""labctl: the helper of the QBC14 DevOps week 3 lab.
+
+Inside the disposable Ubuntu 24.04 VM provision installs system packages and enables cron.
+The lab uses /opt/qbc14/week03,
+a private PostgreSQL 16 cluster on a Unix socket (/run/qbc14-week03-pg, port 15433, no TCP), the
+accounts qbcw3db, qbcw3a, qbcw3b and qbcw3c, the units qbc14-w3-db.service and (for
+exercise B) qbc14-w3-b.service, and the user crontab of qbcw3c.
+Cleanup leaves installed packages, cron and unrelated PostgreSQL settings alone.
+
+Run `./labctl COMMAND --help` for the details of one command.
+"""
+
+import argparse
+from contextlib import contextmanager
+import grp
+import hashlib
+import json
+import os
+import pwd
+import re
+import shutil
+import signal
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.error
+import urllib.request
+
+LAB = "/opt/qbc14/week03"
+TOOLS = LAB + "/tools"
+SHARE = LAB + "/share"
+CANONICAL = TOOLS + "/labctl"
+HOMES = LAB + "/home"
+PGDATA = LAB + "/postgres"
+SOCKDIR = "/run/qbc14-week03-pg"
+PGPORT = 15433
+PGBIN = "/usr/lib/postgresql/16/bin"
+DB_UNIT = "qbc14-w3-db.service"
+B_UNIT = "qbc14-w3-b.service"
+UNIT_DIR = "/etc/systemd/system"
+CREATE_CONFIG = "/etc/postgresql-common/createcluster.conf"
+CLUSTER_ROOT = "/etc/postgresql"
+SERVER = "postgresql-16"
+ADMIN = "qbcw3db"
+USERS = {"a": "qbcw3a", "b": "qbcw3b", "c": "qbcw3c"}
+DATABASES = {"a": ["qbcw3_a_live"], "b": ["qbcw3_b_live"], "c": ["qbcw3_c_live", "qbcw3_c_restore"]}
+SEEDED = {"qbcw3_a_live", "qbcw3_b_live", "qbcw3_c_live"}
+PROBE_PORT, CURRENT_PORT, B_PORT = 18341, 18331, 18332
+MARKER = ".qbc14-week03"
+UNIT_MARKER = "# qbc14-week03-lab"
+GECOS = "QBC14 week 3 lab"
+TAG_RE = re.compile(r"^v[0-9]+\.[0-9]+\.[0-9]+$")
+SNAPSHOT_NAMES = ("before_backup", "live_before_restore", "restored", "live_after_restore")
+CRON_ENV_PATH = "/usr/bin:/bin"
+PACKAGES = ["bash", "git", "curl", "python3", "postgresql-16", "postgresql-client-16", "cron", "tar", "gzip",
+            "unzip", "procps", "util-linux"]
+SYSTEM_PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+
+
+class LabError(Exception):
+    """A failure with a message meant for the person at the terminal."""
+
+    def __init__(self, message, code=1):
+        super().__init__(message)
+        self.code = code
+
+
+# ----------------------------------------------------------------------------------------- small helpers
+
+def say(message=""):
+    print(message, flush=True)
+
+
+def warn(message):
+    sys.stderr.write(message + "\n")
+    sys.stderr.flush()
+
+
+def run(args, check=True, timeout=120, input_text=None, env=None, cwd=None):
+    env = dict(env if env is not None else os.environ)
+    env.setdefault("PATH", SYSTEM_PATH)
+    try:
+        proc = subprocess.run(args, input=input_text, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                              universal_newlines=True, timeout=timeout, env=env, cwd=cwd)
+    except subprocess.TimeoutExpired:
+        raise LabError("timed out after %ss: %s" % (timeout, " ".join(args)))
+    except OSError as exc:
+        raise LabError("cannot run %s: %s" % (args[0], exc.strerror or exc))
+    if check and proc.returncode != 0:
+        detail = (proc.stderr or proc.stdout).strip().splitlines()[-6:]
+        raise LabError("%s failed (exit %d)%s" % (" ".join(args[:3]), proc.returncode,
+                                                  (":\n  " + "\n  ".join(detail)) if detail else ""))
+    return proc
+
+
+def which(name):
+    return shutil.which(name, path=os.environ.get("PATH", "") + ":" + SYSTEM_PATH)
+
+
+def runuser(user, args, **kwargs):
+    tool = which("runuser")
+    if not tool:
+        raise LabError("runuser is missing (package util-linux)")
+    return run([tool, "-u", user, "--"] + args, **kwargs)
+
+
+def need_root(why="this command changes the lab"):
+    if os.geteuid() != 0:
+        raise LabError("%s, so it needs root: run it with sudo" % why, 2)
+
+
+def user_exists(name):
+    try:
+        pwd.getpwnam(name)
+        return True
+    except KeyError:
+        return False
+
+
+def home_of(name):
+    return pwd.getpwnam(name).pw_dir
+
+
+def learner():
+    """The person behind sudo, who owns the files they edit (exercise C scripts)."""
+    name = os.environ.get("SUDO_USER", "")
+    if name and name != "root" and user_exists(name):
+        return name
+    return "root"
+
+
+def chown(path, user, group=None, mode=None):
+    os.chown(path, pwd.getpwnam(user).pw_uid, grp.getgrnam(group or user).gr_gid)
+    if mode is not None:
+        os.chmod(path, mode)
+
+
+def write_file(path, text, user="root", group=None, mode=0o644):
+    tmp = path + ".tmp-labctl"
+    with open(tmp, "w", encoding="utf-8") as handle:
+        handle.write(text)
+    chown(tmp, user, group or ("root" if user == "root" else user), mode)
+    os.replace(tmp, path)
+
+
+def read_marker(folder):
+    try:
+        with open(os.path.join(folder, MARKER), encoding="utf-8") as handle:
+            return json.load(handle)
+    except (OSError, ValueError):
+        return None
+
+
+def write_marker(folder, **fields):
+    fields.setdefault("created", time.strftime("%Y-%m-%dT%H:%M:%S%z"))
+    fields.setdefault("by", "labctl")
+    write_file(os.path.join(folder, MARKER), json.dumps(fields, sort_keys=True) + "\n")
+
+
+def lab_sources():
+    """The folder that holds lab/ and skeletons/: the unzipped starter, else the copy provision installed."""
+    here = os.path.dirname(os.path.realpath(__file__))
+    for folder in (here, SHARE):
+        if os.path.isfile(os.path.join(folder, "lab", "queue-report.bundle")):
+            return folder
+    raise LabError("the lab files are missing: run labctl from the unzipped starter folder")
+
+
+def lab_file(*parts):
+    return os.path.join(lab_sources(), "lab", *parts)
+
+
+def parse_env_file(path):
+    values = {}
+    with open(path, encoding="utf-8") as handle:
+        for raw in handle:
+            line = raw.strip()
+            if not line or line.startswith(("#", ";")):
+                continue
+            key, sep, value = line.partition("=")
+            if sep and re.match(r"^[A-Za-z_][A-Za-z0-9_]*$", key.strip()):
+                values[key.strip()] = value.strip().strip('"').strip("'")
+    return values
+
+
+def port_free(port):
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.settimeout(0.5)
+        return sock.connect_ex(("127.0.0.1", port)) != 0
+
+
+def systemctl(*args, check=True, timeout=120):
+    return run(["systemctl"] + list(args), check=check, timeout=timeout)
+
+
+def unit_active(unit):
+    return systemctl("is-active", "--quiet", unit, check=False).returncode == 0
+
+
+# ------------------------------------------------------------------------------------- the private cluster
+
+def psql_admin(sql, db="postgres", check=True, timeout=60):
+    return runuser(ADMIN, ["psql", "-X", "-q", "-v", "ON_ERROR_STOP=1", "-A", "-t", "-h", SOCKDIR,
+                           "-p", str(PGPORT), "-d", db, "-c", sql], check=check, timeout=timeout)
+
+
+def psql_as(user, db, sql=None, file_text=None, check=True, timeout=60):
+    args = ["psql", "-X", "-q", "-v", "ON_ERROR_STOP=1", "-A", "-t", "-h", SOCKDIR, "-p", str(PGPORT), "-d", db]
+    if sql is not None:
+        args += ["-c", sql]
+    else:
+        args += ["-f", "-"]
+    return runuser(user, args, input_text=file_text, check=check, timeout=timeout)
+
+
+def socket_ready():
+    path = os.path.join(SOCKDIR, ".s.PGSQL.%d" % PGPORT)
+    if not os.path.exists(path):
+        return False
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
+        sock.settimeout(1)
+        try:
+            sock.connect(path)
+            return True
+        except OSError:
+            return False
+
+
+def wait_cluster(seconds=60):
+    deadline = time.time() + seconds
+    while time.time() < deadline:
+        if socket_ready() and psql_admin("SELECT 1", check=False).returncode == 0:
+            return
+        time.sleep(0.5)
+    raise LabError("the private cluster did not answer within %ss: see journalctl -u %s" % (seconds, DB_UNIT))
+
+
+def database_exists(name):
+    out = psql_admin("SELECT 1 FROM pg_database WHERE datname = '%s'" % name).stdout.strip()
+    return out == "1"
+
+
+def create_database(name, owner):
+    if database_exists(name):
+        drop_database(name)
+    psql_admin('CREATE DATABASE "%s" OWNER "%s" TEMPLATE template0 ENCODING \'UTF8\'' % (name, owner))
+    if name in SEEDED:
+        with open(lab_file("sql", "schema.sql"), encoding="utf-8") as handle:
+            schema = handle.read()
+        with open(lab_file("sql", "seed.sql"), encoding="utf-8") as handle:
+            seed = handle.read()
+        psql_as(owner, name, file_text=schema + "\n" + seed)
+
+
+def drop_database(name):
+    allowed = {db for names in DATABASES.values() for db in names}
+    if name not in allowed:
+        raise LabError("refusing to drop %s: it is not a lab database" % name)
+    psql_admin('DROP DATABASE IF EXISTS "%s" WITH (FORCE)' % name)
+
+
+# ------------------------------------------------------------------------------- PostgreSQL wire protocol
+
+def _cstring(text):
+    return text.encode("utf-8") + b"\0"
+
+
+def db_rows(sql, user, database, timeout=5.0):
+    """One simple query over the lab socket, as the calling OS user (peer authentication)."""
+    import struct
+    sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    sock.settimeout(timeout)
+    buffer = [b""]
+
+    def take(size):
+        while len(buffer[0]) < size:
+            chunk = sock.recv(65536)
+            if not chunk:
+                raise LabError("the database closed the connection")
+            buffer[0] += chunk
+        data, buffer[0] = buffer[0][:size], buffer[0][size:]
+        return data
+
+    def message():
+        head = take(5)
+        return head[:1], take(struct.unpack("!i", head[1:])[0] - 4)
+
+    def error_text(payload):
+        fields = dict((part[:1], part[1:].decode("utf-8", "replace")) for part in payload.split(b"\0") if part)
+        return fields.get(b"M", "database error")
+
+    try:
+        sock.connect(os.path.join(SOCKDIR, ".s.PGSQL.%d" % PGPORT))
+        body = struct.pack("!i", 196608) + _cstring("user") + _cstring(user) + _cstring("database") + \
+            _cstring(database) + b"\0"
+        sock.sendall(struct.pack("!i", len(body) + 4) + body)
+        while True:
+            kind, payload = message()
+            if kind == b"E":
+                raise LabError(error_text(payload))
+            if kind == b"R" and struct.unpack("!i", payload[:4])[0] != 0:
+                raise LabError("the database asked for a password")
+            if kind == b"Z":
+                break
+        query = _cstring(sql)
+        sock.sendall(b"Q" + struct.pack("!i", len(query) + 4) + query)
+        rows, error = [], None
+        while True:
+            kind, payload = message()
+            if kind == b"D":
+                count, pos, row = struct.unpack("!h", payload[:2])[0], 2, []
+                for _ in range(count):
+                    size = struct.unpack("!i", payload[pos:pos + 4])[0]
+                    pos += 4
+                    row.append(None if size < 0 else payload[pos:pos + size].decode("utf-8"))
+                    pos += max(size, 0)
+                rows.append(row)
+            elif kind == b"E":
+                error = error_text(payload)
+            elif kind == b"Z":
+                if error:
+                    raise LabError(error)
+                return rows
+    except OSError as exc:
+        raise LabError("cannot reach the database: %s" % (exc.strerror or exc))
+    finally:
+        try:
+            sock.sendall(b"X\0\0\0\4")
+        except OSError:
+            pass
+        sock.close()
+
+
+def run_as(user, func, *args, timeout=30):
+    """Call func(*args) in a child process that runs as `user` (peer authentication sees that user)."""
+    import select
+    info = pwd.getpwnam(user)
+    read_fd, write_fd = os.pipe()
+    pid = os.fork()
+    if pid == 0:  # the child: drop to the user, do the work, report through the pipe
+        try:
+            os.close(read_fd)
+            os.setgroups([])
+            os.setgid(info.pw_gid)
+            os.setuid(info.pw_uid)
+            try:
+                payload = {"ok": func(*args)}
+            except LabError as exc:
+                payload = {"error": str(exc)}
+            except Exception as exc:
+                payload = {"error": "%s: %s" % (type(exc).__name__, exc)}
+            os.write(write_fd, json.dumps(payload).encode("utf-8"))
+        finally:
+            os._exit(0)
+    os.close(write_fd)
+    data, deadline = b"", time.time() + timeout
+    try:
+        while True:
+            left = deadline - time.time()
+            if left <= 0:
+                os.kill(pid, signal.SIGKILL)
+                raise LabError("no answer from the database within %ss" % timeout)
+            ready, _, _ = select.select([read_fd], [], [], left)
+            if not ready:
+                continue
+            chunk = os.read(read_fd, 65536)
+            if not chunk:
+                break
+            data += chunk
+    finally:
+        os.close(read_fd)
+        os.waitpid(pid, 0)
+    try:
+        payload = json.loads(data.decode("utf-8"))
+    except ValueError:
+        raise LabError("the database check stopped without an answer")
+    if "error" in payload:
+        raise LabError(payload["error"])
+    return payload["ok"]
+
+
+def expected_report(env_values):
+    """The report the app must return, computed straight from the database as the app's own role."""
+    try:
+        rows = run_as(env_values["PGUSER"], db_rows, "SELECT id, status FROM jobs ORDER BY id",
+                      env_values["PGUSER"], env_values["PGDATABASE"])
+    except LabError as exc:
+        raise LabError("cannot read the jobs table: %s" % exc)
+    return {"environment": env_values.get("APP_ENV", ""), "processed": len(rows),
+            "flagged_ids": sorted(r[0] for r in rows if r[1] == "flagged")}
+
+
+# --------------------------------------------------------------------------------------- running a release
+
+def http_get(port, path, timeout=5):
+    try:
+        with urllib.request.urlopen("http://127.0.0.1:%d%s" % (port, path), timeout=timeout) as resp:
+            return resp.status, resp.read().decode("utf-8", "replace")
+    except urllib.error.HTTPError as exc:
+        return exc.code, exc.read().decode("utf-8", "replace")
+    except (urllib.error.URLError, OSError) as exc:
+        return None, str(getattr(exc, "reason", exc))
+
+
+def as_json(text):
+    try:
+        value = json.loads(text)
+        return value if isinstance(value, dict) else None
+    except ValueError:
+        return None
+
+
+def try_release(directory, env_file, user, port, expected_tag):
+    """Start the release in a fresh process as `user`, probe it, stop it. Returns (ok, lines, reason)."""
+    if not port_free(port):
+        return False, [], "port %d is already in use; stop whatever listens there and try again" % port
+    env_values = parse_env_file(env_file)
+    env_values["APP_PORT"] = str(port)
+    child_env = ["PATH=" + CRON_ENV_PATH, "LANG=C.UTF-8", "HOME=/"] + \
+        ["%s=%s" % (k, v) for k, v in sorted(env_values.items())]
+    log = tempfile.TemporaryFile(mode="w+")
+    tool = which("runuser")
+    proc = subprocess.Popen([tool, "-u", user, "--", "env", "-i"] + child_env +
+                            ["/usr/bin/python3", os.path.join(directory, "app.py")],
+                            cwd="/", stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+    lines, reason = [], ""
+    try:
+        deadline = time.time() + 10
+        while time.time() < deadline and proc.poll() is None and port_free(port):
+            time.sleep(0.1)
+        if proc.poll() is not None or port_free(port):
+            log.seek(0)
+            tail = " | ".join(log.read().strip().splitlines()[-3:])
+            return False, lines, "the release did not start listening within 10s%s" % (
+                (": " + tail) if tail else "")
+        status, body = http_get(port, "/health")
+        lines.append("health   %s %s" % (status, body.strip()))
+        health = as_json(body) or {}
+        if status != 200 or health.get("status") != "ok" or health.get("database") != "ok":
+            return False, lines, "health check failed (%s): %s" % (status, health.get("database") or body.strip())
+        status, body = http_get(port, "/version")
+        version = (as_json(body) or {}).get("version")
+        lines.append("version  %s" % version)
+        if version != expected_tag or health.get("version") != expected_tag:
+            return False, lines, "the release reports version %s, not %s" % (version, expected_tag)
+        status, body = http_get(port, "/report")
+        report = as_json(body)
+        want = expected_report(env_values)
+        lines.append("report   %s" % json.dumps(report, ensure_ascii=False, separators=(",", ":")))
+        if status != 200 or report != want:
+            return False, lines, "the report does not match the database: want %s" % json.dumps(
+                want, ensure_ascii=False, separators=(",", ":"))
+        return True, lines, ""
+    finally:
+        if proc.poll() is None:
+            try:
+                os.killpg(proc.pid, signal.SIGTERM)
+            except ProcessLookupError:
+                pass
+            try:
+                proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                os.killpg(proc.pid, signal.SIGKILL)
+                proc.wait(timeout=5)
+        log.close()
+
+
+def tree_entries(directory):
+    """{relative path: (mode, git blob id)} for the regular files under directory, plus problems."""
+    entries, problems = {}, []
+    for folder, dirs, files in os.walk(directory):
+        dirs.sort()
+        for name in dirs:
+            if os.path.islink(os.path.join(folder, name)):
+                problems.append("link instead of a folder: %s" % os.path.relpath(os.path.join(folder, name), directory))
+        for name in sorted(files):
+            path = os.path.join(folder, name)
+            rel = os.path.relpath(path, directory)
+            if os.path.islink(path) or not os.path.isfile(path):
+                problems.append("not a regular file: %s" % rel)
+                continue
+            with open(path, "rb") as handle:
+                data = handle.read()
+            blob = hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
+            mode = "100755" if os.stat(path).st_mode & 0o100 else "100644"
+            entries[rel] = (mode, blob)
+    return entries, problems
+
+
+def git_entries(repo, commit):
+    out = run(["git", "-C", repo, "ls-tree", "-r", "--full-tree", commit]).stdout
+    entries = {}
+    for line in out.splitlines():
+        meta, path = line.split("\t", 1)
+        mode, kind, blob = meta.split()
+        entries[path] = (mode, blob)
+    return entries
+
+
+def compare_release(directory, repo, tag):
+    commit = run(["git", "-C", repo, "rev-parse", "--verify", "--quiet", "refs/tags/%s^{commit}" % tag],
+                 check=False).stdout.strip()
+    if not commit:
+        return None, ["the repository has no tag %s" % tag]
+    want = git_entries(repo, commit)
+    have, problems = tree_entries(directory)
+    for path in sorted(set(want) - set(have)):
+        problems.append("missing: %s" % path)
+    for path in sorted(set(have) - set(want)):
+        problems.append("not in %s: %s" % (tag, path))
+    for path in sorted(set(want) & set(have)):
+        if want[path][1] != have[path][1]:
+            problems.append("changed: %s" % path)
+    return commit, problems
+
+
+# ------------------------------------------------------------------------------------------------ commands
+
+def package_installed(name):
+    return run(["dpkg-query", "-W", "-f=${Status}", name], check=False).stdout == "install ok installed"
+
+
+@contextmanager
+def policy_directory():
+    folder = os.path.join(os.path.dirname(CREATE_CONFIG), "createcluster.d")
+    created = None
+    try:
+        os.mkdir(folder, 0o755)
+        created = os.lstat(folder)
+    except FileExistsError:
+        if os.path.islink(folder) or not os.path.isdir(folder):
+            raise LabError("nonstandard PostgreSQL settings directory. Use a fresh VM.")
+    try:
+        yield folder
+    finally:
+        if created and os.path.lexists(folder) and os.path.samestat(created, os.lstat(folder)):
+            try:
+                os.rmdir(folder)
+            except OSError:
+                warn("kept nonempty settings directory %s" % folder)
+
+
+def install_server(install):
+    """Use the effective Ubuntu package setting, including guest overrides, only while installing."""
+    def main_disabled():
+        setting = run(["pg_conftool", CREATE_CONFIG, "show", "-bs", "create_main_cluster"], check=False)
+        return setting.returncode == 0 and setting.stdout.strip() == "off"
+
+    if os.path.isdir(CLUSTER_ROOT) and os.listdir(CLUSTER_ROOT):
+        # Installing another major version can start existing system clusters via invoke-rc.d.
+        raise LabError("found existing PostgreSQL configuration without the 16 server. Use a fresh VM.")
+    if main_disabled():
+        install([SERVER])
+    else:
+        # Never replace or unlink a guest's policy, including older qbc14-week03.conf files.
+        with policy_directory() as folder, tempfile.NamedTemporaryFile(
+                mode="w", dir=folder, prefix="zzzz-qbc14-week03-", suffix=".conf", delete=False) as fh:
+            path = fh.name
+            identity = os.fstat(fh.fileno())
+            try:
+                fh.write("# qbc14-week03-lab temporary installer policy\ncreate_main_cluster = false\n")
+                fh.flush()
+                if not main_disabled():
+                    raise LabError("guest policy does not disable default cluster creation. Use a fresh VM.")
+                install([SERVER])
+            finally:
+                if os.path.lexists(path):
+                    if not os.path.samestat(identity, os.lstat(path)):
+                        raise LabError("temporary policy was replaced, refusing to unlink %s" % path)
+                    os.unlink(path)
+    if os.path.exists(os.path.join(CLUSTER_ROOT, "16", "main")):
+        raise LabError("unexpected system cluster 16/main. Preserved for inspection. Use a fresh VM.")
+
+
+def install_packages(missing):
+    env = dict(os.environ, DEBIAN_FRONTEND="noninteractive", NEEDRESTART_MODE="l")
+    def install(packages):
+        run(["apt-get", "install", "-y", "-q", "--no-remove", "--no-install-recommends"] + packages,
+            env=env, timeout=1800)
+
+    if run(["dpkg", "--audit"]).stdout.strip():
+        raise LabError("finish pending package changes before running provision")
+    run(["apt-get", "update", "-q"], env=env, timeout=900)
+    first = [package for package in missing if package != SERVER]
+    if SERVER in missing and not package_installed("postgresql-common"):
+        first.append("postgresql-common")
+    if first:
+        install(first)
+    if SERVER in missing:
+        install_server(install)
+
+
+def lab_owned():
+    if os.path.islink(LAB) or os.path.islink(os.path.dirname(LAB)):
+        return False
+    marker = read_marker(LAB)
+    return isinstance(marker, dict) and marker.get("by") == "labctl" and marker.get("kind") == "lab-root"
+
+
+def owned_unit_path(unit):
+    path = os.path.join(UNIT_DIR, unit)
+    if os.path.lexists(path + ".d"):
+        raise LabError("unmanaged systemd overrides at %s.d, refusing to change this unit" % path)
+    if os.path.lexists(path):
+        if not lab_owned() or os.path.islink(path) or not os.path.isfile(path):
+            raise LabError("refusing to change unmanaged unit %s" % path)
+        with open(path, encoding="utf-8") as fh:
+            if UNIT_MARKER not in fh.read().splitlines():
+                raise LabError("missing lab ownership marker in %s, check the original unit" % path)
+    return path
+
+
+def cmd_provision(args):
+    need_root()
+    os_release = parse_env_file("/etc/os-release") if os.path.exists("/etc/os-release") else {}
+    if (os_release.get("ID"), os_release.get("VERSION_ID")) != ("ubuntu", "24.04"):
+        raise LabError("this lab needs Ubuntu 24.04; this machine runs %s" % os_release.get("PRETTY_NAME", "?"))
+    if os.uname().machine not in ("x86_64", "aarch64"):
+        raise LabError("unsupported architecture %s (use an amd64 or arm64 guest)" % os.uname().machine)
+    with open("/proc/1/comm", encoding="utf-8") as handle:
+        if handle.read().strip() != "systemd":
+            raise LabError("systemd is not PID 1 here; use a full Ubuntu VM, not a container or WSL without systemd")
+    conflicts = []
+    if os.path.islink(os.path.dirname(LAB)) or (os.path.lexists(LAB) and not lab_owned()):
+        conflicts.append("%s exists but was not created by labctl" % LAB)
+    for name in [ADMIN] + list(USERS.values()):
+        if user_exists(name) and (not lab_owned() or pwd.getpwnam(name).pw_gecos != GECOS):
+            conflicts.append("account %s exists but was not created by labctl" % name)
+    for unit in (DB_UNIT, B_UNIT):
+        owned_unit_path(unit)
+    if os.path.exists(SOCKDIR) and not unit_active(DB_UNIT):
+        conflicts.append("%s exists but the lab cluster is not running" % SOCKDIR)
+    if conflicts:
+        raise LabError("nothing was changed, because:\n  " + "\n  ".join(conflicts))
+    missing = [p for p in PACKAGES if not package_installed(p)]
+    plan = []
+    if missing:
+        plan.append("update apt lists and install packages with dependencies: " + " ".join(missing))
+        if SERVER in missing:
+            if os.path.isdir(CLUSTER_ROOT) and os.listdir(CLUSTER_ROOT):
+                raise LabError("this VM already has PostgreSQL configuration without server 16. Use a fresh VM.")
+            plan.append("check postgresql-common settings and temporarily disable default cluster creation "
+                        "during server installation if necessary")
+    for name in [ADMIN] + list(USERS.values()):
+        if not user_exists(name):
+            plan.append("create the system account %s" % name)
+    if not read_marker(LAB):
+        plan.append("create %s (lab root, account homes, tools)" % LAB)
+    plan.append("install or refresh %s and %s" % (CANONICAL, SHARE))
+    if not os.path.isdir(PGDATA):
+        plan.append("create the private PostgreSQL 16 cluster in %s (socket %s, port %d, no TCP)" % (
+            PGDATA, SOCKDIR, PGPORT))
+    if not os.path.exists(os.path.join(UNIT_DIR, DB_UNIT)):
+        plan.append("install, enable and start %s" % DB_UNIT)
+    plan.append("create the database roles qbcw3a, qbcw3b, qbcw3c (no superuser, no createdb)")
+    plan.append("enable and start the cron service")
+    say("labctl provision will make these changes inside this VM:")
+    for item in plan:
+        say("  - " + item)
+    say("Cleanup keeps installed packages and leaves cron enabled. Existing database clusters are preserved.")
+    if not args.yes:
+        if not sys.stdin.isatty():
+            raise LabError("run again with --yes to apply these changes", 2)
+        if input("Continue? [y/N] ").strip().lower() not in ("y", "yes"):
+            raise LabError("nothing was changed", 1)
+    if missing:
+        say("installing packages (this can take a few minutes)...")
+        install_packages(missing)
+    if not read_marker(LAB):
+        parent = os.path.dirname(LAB)
+        made_parent = not os.path.exists(parent)
+        if made_parent:
+            os.mkdir(parent, 0o755)
+        os.mkdir(LAB, 0o755)
+        write_marker(LAB, kind="lab-root", created_parent=made_parent)
+    os.makedirs(HOMES, mode=0o755, exist_ok=True)
+    for name in [ADMIN] + list(USERS.values()):
+        if not user_exists(name):
+            home = os.path.join(HOMES, name) if name != ADMIN else "/nonexistent"
+            extra = ["--create-home"] if name != ADMIN else ["--no-create-home"]
+            run(["useradd", "--system", "--user-group", "--comment", GECOS, "--home-dir", home,
+                 "--shell", "/usr/sbin/nologin"] + extra + [name])
+            if name != ADMIN:
+                os.chmod(home, 0o750)
+            say("created account %s" % name)
+    os.makedirs(TOOLS, mode=0o755, exist_ok=True)
+    shutil.copyfile(os.path.realpath(__file__), CANONICAL + ".new")
+    os.chmod(CANONICAL + ".new", 0o755)
+    os.replace(CANONICAL + ".new", CANONICAL)
+    sources = lab_sources()
+    if os.path.realpath(sources) != os.path.realpath(SHARE):
+        if os.path.isdir(SHARE + ".new"):
+            shutil.rmtree(SHARE + ".new")
+        os.makedirs(SHARE + ".new")
+        for part in ("lab", "skeletons"):
+            shutil.copytree(os.path.join(sources, part), os.path.join(SHARE + ".new", part))
+        if os.path.isdir(SHARE):
+            shutil.rmtree(SHARE)
+        os.replace(SHARE + ".new", SHARE)
+        run(["chmod", "-R", "u=rwX,go=rX", SHARE])
+    say("installed %s" % CANONICAL)
+    if not os.path.isdir(PGDATA):
+        os.makedirs(PGDATA, mode=0o700)
+        chown(PGDATA, ADMIN, mode=0o700)
+        runuser(ADMIN, [PGBIN + "/initdb", "-D", PGDATA, "-U", ADMIN, "--auth-local=peer", "--auth-host=reject",
+                        "-E", "UTF8", "--locale=C.UTF-8"], timeout=300)
+        with open(os.path.join(PGDATA, "postgresql.conf"), "a", encoding="utf-8") as handle:
+            handle.write("\n# qbc14-week03-lab\nport = %d\nlisten_addresses = ''\nunix_socket_directories = '%s'\n"
+                         "max_connections = 40\nshared_buffers = 32MB\nlog_line_prefix = '%%m [%%p] %%u@%%d '\n"
+                         % (PGPORT, SOCKDIR))
+        say("created the private cluster in %s" % PGDATA)
+    with open(lab_file("units", DB_UNIT), encoding="utf-8") as handle:
+        unit_text = handle.read()
+    unit_path = os.path.join(UNIT_DIR, DB_UNIT)
+    if not os.path.exists(unit_path) or open(unit_path, encoding="utf-8").read() != unit_text:
+        write_file(unit_path, unit_text)
+        systemctl("daemon-reload")
+    systemctl("enable", "--now", DB_UNIT, timeout=180)
+    wait_cluster()
+    for name in USERS.values():
+        psql_admin("DO $$BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = '%s') THEN "
+                   "CREATE ROLE \"%s\" LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE; END IF; END$$" % (name, name))
+    systemctl("enable", "--now", "cron", timeout=120)
+    say("")
+    say("provision finished. Next: sudo ./labctl preflight")
+    return 0
+
+
+def cmd_preflight(args):
+    need_root("preflight logs in as every lab role to check peer authentication")
+    results = []
+
+    def check(name, ok, detail=""):
+        results.append((ok, name, detail))
+
+    osr = parse_env_file("/etc/os-release") if os.path.exists("/etc/os-release") else {}
+    check("ubuntu 24.04", (osr.get("ID"), osr.get("VERSION_ID")) == ("ubuntu", "24.04"), osr.get("PRETTY_NAME", "?"))
+    machine = os.uname().machine
+    check("architecture", machine in ("x86_64", "aarch64"),
+          {"x86_64": "amd64", "aarch64": "arm64"}.get(machine, machine))
+    with open("/proc/1/comm", encoding="utf-8") as handle:
+        init = handle.read().strip()
+    check("systemd is PID 1", init == "systemd", init)
+    tools = ["bash", "git", "curl", "python3", "psql", "pg_dump", "pg_restore", "crontab", "runuser"]
+    absent = [t for t in tools if not which(t)]
+    check("tools", not absent, "missing: " + " ".join(absent) if absent else " ".join(tools))
+    check("postgresql 16", os.path.isfile(PGBIN + "/postgres"), PGBIN)
+    check("cron service", unit_active("cron"), "active" if unit_active("cron") else "not active")
+    check("lab root", bool(read_marker(LAB)), LAB)
+    check("helper", os.access(CANONICAL, os.X_OK), CANONICAL)
+    check("cluster unit", unit_active(DB_UNIT), DB_UNIT)
+    check("private socket", socket_ready(), os.path.join(SOCKDIR, ".s.PGSQL.%d" % PGPORT))
+    try:
+        info = os.stat(PGDATA)
+        private = info.st_mode & 0o077 == 0 and pwd.getpwuid(info.st_uid).pw_name == ADMIN
+        check("data directory", private, "%s owned by %s, mode %o" % (
+            PGDATA, pwd.getpwuid(info.st_uid).pw_name, info.st_mode & 0o777))
+    except OSError:
+        check("data directory", False, "%s is missing" % PGDATA)
+    check("no TCP listener", port_free(PGPORT), "port %d on 127.0.0.1" % PGPORT)
+    for part, name in sorted(USERS.items()):
+        if not user_exists(name):
+            check("role " + name, False, "account missing")
+            continue
+        proc = psql_as(name, "postgres", "SELECT current_user", check=False)
+        check("role " + name, proc.stdout.strip() == name, "peer login works" if proc.stdout.strip() == name
+              else (proc.stderr.strip().splitlines() or ["no answer"])[-1])
+    busy = []
+    for port, owner in ((PROBE_PORT, None), (CURRENT_PORT, None), (B_PORT, B_UNIT)):
+        if not port_free(port) and not (owner and unit_active(owner)):
+            busy.append(str(port))
+    check("lab ports", not busy, "in use by something else: " + ", ".join(busy) if busy else "18331 18332 18341")
+    width = max(len(name) for _, name, _ in results)
+    for ok, name, detail in results:
+        say("%-4s %-*s  %s" % ("ok" if ok else "FAIL", width, name, detail))
+    parts = [p for p in ("a", "b", "c") if read_marker(os.path.join(LAB, p))]
+    say("set up: %s" % (" ".join(parts) if parts else "none yet"))
+    if all(ok for ok, _, _ in results):
+        say("preflight ok")
+        return 0
+    warn("preflight found problems: fix the FAIL lines (sudo ./labctl provision repairs most of them)")
+    return 1
+
+
+def require_provisioned():
+    if not read_marker(LAB) or not os.path.isdir(PGDATA):
+        raise LabError("the lab is not provisioned yet: run sudo ./labctl provision first")
+    if not unit_active(DB_UNIT):
+        systemctl("start", DB_UNIT, check=False, timeout=120)
+    wait_cluster(30)
+
+
+def export_tag(repo, tag, dest):
+    os.makedirs(dest)
+    archive = subprocess.Popen(["git", "-C", repo, "archive", "--format=tar", "refs/tags/%s^{commit}" % tag],
+                               stdout=subprocess.PIPE)
+    untar = subprocess.run(["tar", "-x", "-C", dest], stdin=archive.stdout, timeout=120)
+    archive.stdout.close()
+    if archive.wait(timeout=120) != 0 or untar.returncode != 0:
+        raise LabError("could not export %s" % tag)
+    run(["chmod", "-R", "u=rwX,go=rX", dest])
+
+
+def setup_a(sources):
+    root = os.path.join(LAB, "a")
+    create_database("qbcw3_a_live", USERS["a"])
+    os.makedirs(root, mode=0o755)
+    run(["git", "clone", "--quiet", lab_file("queue-report.bundle"), os.path.join(root, "repo")])
+    run(["git", "-C", os.path.join(root, "repo"), "remote", "remove", "origin"])
+    os.makedirs(os.path.join(root, "releases"), mode=0o755)
+    export_tag(os.path.join(root, "repo"), "v1.0.0", os.path.join(root, "releases", "v1.0.0"))
+    os.symlink("releases/v1.0.0", os.path.join(root, "current"))
+    with open(lab_file("env", "a.env"), encoding="utf-8") as handle:
+        write_file(os.path.join(root, "app.env"), handle.read(), "root", USERS["a"], 0o640)
+    write_marker(root, part="a")
+    return ["%s/repo (tags v1.0.0, v1.1.0, v1.2.0)" % root, "%s/releases/v1.0.0" % root,
+            "%s/current -> releases/v1.0.0" % root, "%s/app.env" % root, "database qbcw3_a_live (six jobs)"]
+
+
+def setup_b(sources):
+    root = os.path.join(LAB, "b")
+    owned_unit_path(B_UNIT)
+    if not port_free(B_PORT):
+        raise LabError("port %d is in use; exercise B needs it" % B_PORT)
+    create_database("qbcw3_b_live", USERS["b"])
+    os.makedirs(root, mode=0o755)
+    with tempfile.TemporaryDirectory() as tmp:
+        run(["git", "clone", "--quiet", lab_file("queue-report.bundle"), os.path.join(tmp, "repo")])
+        export_tag(os.path.join(tmp, "repo"), "v1.1.0", os.path.join(root, "release"))
+    with open(lab_file("env", "b.env"), encoding="utf-8") as handle:
+        write_file(os.path.join(root, "app.env"), handle.read(), "root", USERS["b"], 0o640)
+    with open(lab_file("units", B_UNIT), encoding="utf-8") as handle:
+        write_file(os.path.join(UNIT_DIR, B_UNIT), handle.read())
+    systemctl("daemon-reload")
+    write_marker(root, part="b")
+    return ["%s/release (Queue Report v1.1.0)" % root, "%s/app.env" % root,
+            "%s/%s (not enabled, not started)" % (UNIT_DIR, B_UNIT), "database qbcw3_b_live (six jobs)"]
+
+
+def setup_c(sources):
+    root = os.path.join(LAB, "c")
+    owner, job = learner(), USERS["c"]
+    create_database("qbcw3_c_live", job)
+    create_database("qbcw3_c_restore", job)
+    os.makedirs(root, mode=0o755)
+    with open(lab_file("env", "backup.env"), encoding="utf-8") as handle:
+        write_file(os.path.join(root, "backup.env"), handle.read(), "root", job, 0o640)
+    for folder, user, group, mode in (("bin", owner, job, 0o2750), ("backups", job, job, 0o700),
+                                      ("logs", job, job, 0o750)):
+        os.makedirs(os.path.join(root, folder))
+        chown(os.path.join(root, folder), user, group, mode)
+    for name in ("backup.sh", "restore.sh"):
+        with open(os.path.join(sources, "skeletons", "c", name), encoding="utf-8") as handle:
+            write_file(os.path.join(root, "bin", name), handle.read(), owner, job, 0o750)
+    write_marker(root, part="c")
+    return ["%s/backup.env" % root, "%s/bin/backup.sh and restore.sh (yours to edit, run as %s)" % (root, job),
+            "%s/backups (only %s)" % (root, job), "%s/logs" % root,
+            "databases qbcw3_c_live (six jobs) and qbcw3_c_restore (empty)"]
+
+
+
+def cmd_setup(args):
+    need_root()
+    require_provisioned()
+    root = os.path.join(LAB, args.part)
+    if os.path.lexists(root):
+        if read_marker(root):
+            raise LabError("exercise %s is already set up, and your work is there. To throw it away and start "
+                           "again: sudo ./labctl reset %s --discard-work" % (args.part, args.part))
+        raise LabError("%s exists but was not created by labctl; nothing was changed" % root)
+    sources = lab_sources()
+    made = {"a": setup_a, "b": setup_b, "c": setup_c}[args.part](sources)
+    say("set up exercise %s:" % args.part)
+    for item in made:
+        say("  - " + item)
+    return 0
+
+
+def cmd_reset(args):
+    need_root()
+    if not args.discard_work:
+        raise LabError("reset throws away your work in exercise %s; add --discard-work if that is what you want"
+                       % args.part, 2)
+    root = os.path.join(LAB, args.part)
+    if not lab_owned() or os.path.islink(root) or (read_marker(root) or {}).get("part") != args.part:
+        raise LabError("%s was not created by labctl; nothing was changed" % root)
+    account = USERS[args.part]
+    if not user_exists(account) or pwd.getpwnam(account).pw_gecos != GECOS:
+        raise LabError("missing lab account or ownership marker for %s" % account)
+    if args.part == "b":
+        path = owned_unit_path(B_UNIT)
+    require_provisioned()
+    lost = ["everything under %s" % root] + ["database %s" % db for db in DATABASES[args.part]]
+    if args.part == "b":
+        lost.append("%s/%s (your edited unit)" % (UNIT_DIR, B_UNIT))
+    if args.part == "c":
+        lost.append("the crontab of %s" % USERS[args.part])
+    say("reset %s discards:" % args.part)
+    for item in lost:
+        say("  - " + item)
+    say("~/week3-submissions and the other exercises are not touched.")
+    if args.part == "b":
+        if os.path.exists(path):
+            systemctl("disable", "--now", B_UNIT)
+            os.remove(path)
+        systemctl("daemon-reload", check=False)
+        systemctl("reset-failed", B_UNIT, check=False)
+    if args.part == "c" and user_exists(USERS[args.part]):
+        run(["crontab", "-r", "-u", USERS[args.part]], check=False)
+    if os.path.lexists(root):
+        shutil.rmtree(root)
+    if read_marker(LAB) and unit_active(DB_UNIT):
+        for db in DATABASES[args.part]:
+            drop_database(db)
+    say("done. Set it up again with: sudo ./labctl setup %s" % args.part)
+    return 0
+
+
+def cmd_probe_release(args):
+    need_root()
+    if args.part != "a":
+        raise LabError("probe-release works on exercise a only", 2)
+    if not TAG_RE.match(args.expected_tag):
+        raise LabError("EXPECTED_TAG must look like v1.2.3, got %r" % args.expected_tag, 2)
+    root = os.path.realpath(os.path.join(LAB, "a"))
+    if not read_marker(root):
+        raise LabError("exercise a is not set up: run sudo ./labctl setup a", 2)
+    if not os.path.isabs(args.directory):
+        raise LabError("give the release folder as an absolute path, got %r" % args.directory, 2)
+    directory = os.path.realpath(args.directory)
+    if not directory.startswith(root + "/") or directory == root:
+        raise LabError("the release folder must be inside %s, got %s" % (root, directory), 2)
+    for name in ("app.py", "VERSION"):
+        if not os.path.isfile(os.path.join(directory, name)):
+            raise LabError("%s has no %s: is it an exported release?" % (directory, name), 1)
+    say("probe-release: %s, expecting %s" % (directory, args.expected_tag))
+    ok, lines, reason = try_release(directory, os.path.join(root, "app.env"), USERS["a"], PROBE_PORT,
+                                    args.expected_tag)
+    for line in lines:
+        say(line)
+    if ok:
+        say("result   ok")
+        return 0
+    say("result   FAIL")
+    warn("probe-release: %s" % reason)
+    return 1
+
+
+def cmd_inspect_current(args):
+    need_root()
+    if args.part != "a":
+        raise LabError("inspect-current works on exercise a only", 2)
+    root = os.path.realpath(os.path.join(LAB, "a"))
+    if not read_marker(root):
+        raise LabError("exercise a is not set up: run sudo ./labctl setup a", 2)
+    current = os.path.join(root, "current")
+    if not os.path.islink(current):
+        say("current  %s" % ("is not a symbolic link" if os.path.lexists(current) else "is missing"))
+        say("result   FAIL")
+        return 1
+    target = os.path.realpath(current)
+    rel = os.path.relpath(target, root)
+    say("current  -> %s" % os.readlink(current))
+    if os.path.dirname(rel) != "releases" or not TAG_RE.match(os.path.basename(rel)) or not os.path.isdir(target):
+        say("result   FAIL")
+        warn("inspect-current: current must point to a folder releases/vX.Y.Z, it points to %s" % rel)
+        return 1
+    tag = os.path.basename(rel)
+    commit, problems = compare_release(target, os.path.join(root, "repo"), tag)
+    if problems:
+        say("content  differs from %s: %s" % (tag, "; ".join(problems[:4])))
+    else:
+        say("content  matches %s (commit %s)" % (tag, commit[:7]))
+    ok, lines, reason = try_release(target, os.path.join(root, "app.env"), USERS["a"], CURRENT_PORT, tag)
+    for line in lines:
+        say(line)
+    if ok and not problems:
+        say("result   ok")
+        return 0
+    say("result   FAIL")
+    warn("inspect-current: %s" % (reason or "the files of current differ from tag %s" % tag))
+    return 1
+
+
+def snapshot_of(database):
+    proc = psql_admin("SELECT id, status, attempts FROM jobs ORDER BY id", db=database, check=False)
+    if proc.returncode != 0:
+        detail = (proc.stderr.strip().splitlines() or ["?"])[-1]
+        if "does not exist" in detail:
+            raise LabError("%s has no jobs table yet (the database is empty): %s" % (database, detail), 3)
+        raise LabError("cannot read %s: %s" % (database, detail))
+    rows = []
+    for line in proc.stdout.splitlines():
+        if line.strip():
+            ident, status, attempts = line.split("|")
+            rows.append({"id": ident, "status": status, "attempts": int(attempts)})
+    rows.sort(key=lambda row: row["id"])
+    canonical = json.dumps(rows, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return {"rows": rows,
+            "report": {"processed": len(rows),
+                       "flagged_ids": sorted(r["id"] for r in rows if r["status"] == "flagged")},
+            "fingerprint": "sha256:" + hashlib.sha256(canonical.encode("utf-8")).hexdigest()}
+
+
+def cmd_snapshot(args):
+    need_root()
+    if args.part != "c":
+        raise LabError("snapshot works on exercise c only", 2)
+    if not read_marker(os.path.join(LAB, "c")):
+        raise LabError("exercise c is not set up: run sudo ./labctl setup c", 2)
+    if bool(args.save) != bool(args.to):
+        raise LabError("--save NAME and --to FILE go together", 2)
+    if args.save and args.save not in SNAPSHOT_NAMES:
+        raise LabError("--save takes one of: %s" % ", ".join(SNAPSHOT_NAMES), 2)
+    snap = snapshot_of({"live": "qbcw3_c_live", "restore": "qbcw3_c_restore"}[args.which])
+    say(json.dumps(snap, ensure_ascii=False, separators=(",", ":")))
+    if args.save:
+        target = os.path.abspath(args.to)
+        data = {}
+        if os.path.exists(target):
+            try:
+                with open(target, encoding="utf-8") as handle:
+                    data = json.load(handle)
+            except ValueError:
+                raise LabError("%s is not valid JSON; fix or remove it first" % target)
+            if not isinstance(data, dict):
+                raise LabError("%s must hold a JSON object" % target)
+        data[args.save] = snap
+        ordered = {name: data[name] for name in SNAPSHOT_NAMES if name in data}
+        ordered.update({k: v for k, v in data.items() if k not in ordered})
+        uid = int(os.environ.get("SUDO_UID", "0"))
+        gid = int(os.environ.get("SUDO_GID", "0"))
+        tmp = target + ".tmp-labctl"
+        with open(tmp, "w", encoding="utf-8") as handle:
+            json.dump(ordered, handle, ensure_ascii=False, indent=2)
+            handle.write("\n")
+        os.chown(tmp, uid, gid)
+        os.replace(tmp, target)
+        warn("saved as %s in %s" % (args.save, target))
+    return 0
+
+
+def cmd_mutate(args):
+    need_root()
+    if args.part != "c":
+        raise LabError("mutate works on exercise c only", 2)
+    if not read_marker(os.path.join(LAB, "c")):
+        raise LabError("exercise c is not set up: run sudo ./labctl setup c", 2)
+    ids = [r["id"] for r in snapshot_of("qbcw3_c_live")["rows"]]
+    if "J07" in ids or "J04" not in ids:
+        raise LabError("qbcw3_c_live is already changed (J07 present or J04 missing). To start over: "
+                       "sudo ./labctl reset c --discard-work", 1)
+    psql_as(USERS["c"], "qbcw3_c_live", "BEGIN; INSERT INTO jobs (id, status, attempts) VALUES ('J07', 'done', 1); "
+                                         "DELETE FROM jobs WHERE id = 'J04'; COMMIT;")
+    ids = [r["id"] for r in snapshot_of("qbcw3_c_live")["rows"]]
+    say("qbcw3_c_live changed: inserted J07 (done, 1 attempt) and removed J04")
+    say("rows now: %s" % " ".join(ids))
+    return 0
+
+
+def cmd_prepare_restore(args):
+    need_root()
+    if args.part != "c":
+        raise LabError("prepare-restore works on exercise c only", 2)
+    if not args.discard_restore:
+        raise LabError("this empties qbcw3_c_restore; add --discard-restore if that is what you want", 2)
+    if not read_marker(os.path.join(LAB, "c")):
+        raise LabError("exercise c is not set up: run sudo ./labctl setup c", 2)
+    create_database("qbcw3_c_restore", USERS["c"])
+    say("qbcw3_c_restore is empty again and owned by %s; qbcw3_c_live was not touched" % USERS["c"])
+    return 0
+
+
+def cmd_minimal_env(args):
+    need_root()
+    if args.part != "c":
+        raise LabError("minimal-env works on exercise c only", 2)
+    root = os.path.realpath(os.path.join(LAB, args.part))
+    if not read_marker(root):
+        raise LabError("%s is not set up: run sudo ./labctl setup %s" % (args.part, args.part), 2)
+    folder = os.path.join(root, "bin")
+    script = os.path.realpath(args.script if os.path.isabs(args.script) else os.path.join(folder, args.script))
+    if not script.startswith(folder + "/") or not os.path.isfile(script):
+        raise LabError("give a script inside %s (for example backup.sh), got %s" % (folder, args.script), 2)
+    if not os.access(script, os.X_OK):
+        raise LabError("%s is not executable: chmod 750 it" % script, 2)
+    user = USERS[args.part]
+    home = home_of(user)
+    warn("minimal-env: %s as %s, from %s, with only HOME, LOGNAME, SHELL=/bin/sh and PATH=%s"
+         % (script, user, home, CRON_ENV_PATH))
+    tool = which("runuser")
+    proc = subprocess.run([tool, "-u", user, "--", "env", "-i", "HOME=" + home, "LOGNAME=" + user,
+                           "SHELL=/bin/sh", "PATH=" + CRON_ENV_PATH, "/bin/sh", "-c", 'cd "$HOME" && exec "$0" "$@"',
+                           script] + list(args.args), timeout=600)
+    return proc.returncode
+
+
+def cmd_down(args):
+    need_root()
+    if not lab_owned():
+        raise LabError("no lab ownership marker found")
+    for unit in (B_UNIT, DB_UNIT):
+        if os.path.exists(owned_unit_path(unit)):
+            systemctl("stop", unit, check=False, timeout=120)
+            say("stopped %s" % unit)
+    say("files, databases and backups are kept; start again with: sudo systemctl start %s" % DB_UNIT)
+    return 0
+
+
+def cmd_cleanup(args):
+    need_root()
+    if not args.discard_all:
+        raise LabError("cleanup removes the whole lab; add --discard-all if that is what you want", 2)
+    if not os.path.lexists(LAB):
+        say("no lab to remove")
+        return 0
+    if not lab_owned():
+        raise LabError("%s was not created by labctl; nothing was changed" % LAB)
+    units = [(unit, owned_unit_path(unit)) for unit in (B_UNIT, DB_UNIT)]
+    made_parent = read_marker(LAB).get("created_parent") is True
+    say("removing the week 3 lab (your ~/week3-submissions stays)")
+    for unit, path in units:
+        if os.path.exists(path):
+            systemctl("disable", "--now", unit, timeout=120)
+            os.remove(path)
+            say("removed %s" % unit)
+    systemctl("daemon-reload", check=False)
+    for name in list(USERS.values()) + [ADMIN]:
+        if user_exists(name) and pwd.getpwnam(name).pw_gecos == GECOS:
+            run(["crontab", "-r", "-u", name], check=False)
+            run(["pkill", "-u", name], check=False)
+            time.sleep(0.5)
+            run(["userdel", name], check=False)
+            say("removed account %s" % name)
+    if read_marker(LAB):
+        shutil.rmtree(LAB)
+        say("removed %s" % LAB)
+        if made_parent:
+            try:
+                os.rmdir(os.path.dirname(LAB))
+            except OSError:
+                pass
+    return 0
+
+
+# ------------------------------------------------------------------------------ public self-checks (check)
+
+def transcript_blocks(text):
+    """commands.txt as [(command, output, exit code or None)], from the `record` layout."""
+    blocks, command, output = [], None, []
+    for line in text.splitlines():
+        if line.startswith("$ "):
+            if command is not None:
+                blocks.append((command, "\n".join(output), None))
+            command, output = line[2:].strip(), []
+        elif command is not None and re.match(r"^exit=\d+\s*$", line):
+            blocks.append((command, "\n".join(output), int(line.strip()[5:])))
+            command, output = None, []
+        elif command is not None:
+            output.append(line)
+    if command is not None:
+        blocks.append((command, "\n".join(output), None))
+    return blocks
+
+
+def check_a(folder, results):
+    blocks = transcript_blocks(read_text(folder, "commands.txt", results))
+    if os.path.isfile(os.path.join(folder, "deploy.sh")):
+        syntax = run(["bash", "-n", os.path.join(folder, "deploy.sh")], check=False)
+        results.append((syntax.returncode == 0, "deploy.sh syntax", syntax.stderr.strip() or "bash -n is clean"))
+    else:
+        results.append((False, "deploy.sh", "missing in %s" % folder))
+    tag = re.compile(r"""deploy\.sh['"]?\s+['"]?(v\d+\.\d+\.\d+)(?=['"\s;]|$)""")
+    want = [("v1.1.0", True), ("v1.1.0", True), ("v9.9.9", False), ("v1.2.0", False)]
+    got = [(match.group(1), x == 0) for c, o, x in blocks if x is not None and (match := tag.search(c))]
+    results.append((got == want, "four deploy runs", "in order: v1.1.0 ok, v1.1.0 ok, v9.9.9 fails, v1.2.0 fails"
+                    if got == want else "found %s" % (got or "none")))
+    inspects = [o for c, o, x in blocks if "inspect-current" in c]
+    good = [o for o in inspects if re.search(r"version\s+v1\.1\.0\b", o) and re.search(r"result\s+ok\b", o)]
+    results.append((len(good) >= 3, "inspect-current after the runs",
+                    "%d of the inspect-current outputs show v1.1.0 and result ok (need 3)" % len(good)))
+    check_notes(folder, results, 3)
+
+
+def check_b(folder, results):
+    unit_path = os.path.join(folder, B_UNIT)
+    if os.path.isfile(unit_path):
+        with open(unit_path, encoding="utf-8") as handle:
+            unit = parse_unit(handle.read())
+        files = unit.get(("Service", "EnvironmentFile"), [])
+        required = [f for f in files if f and not f.startswith("-")]
+        results.append((LAB + "/b/app.env" in required, "EnvironmentFile",
+                        "required and pointing at %s/b/app.env" % LAB if LAB + "/b/app.env" in required
+                        else "found %s" % (files or "none")))
+        user = (unit.get(("Service", "User")) or [""])[-1]
+        results.append((user == USERS["b"], "User", user or "missing"))
+        restart = (unit.get(("Service", "Restart")) or ["no"])[-1]
+        results.append((restart in ("on-failure", "on-abnormal", "on-abort", "always"), "Restart",
+                        "%s restarts after SIGKILL" % restart if restart in ("on-failure", "on-abnormal", "on-abort",
+                                                                             "always") else
+                        "%s does not restart after SIGKILL" % restart))
+    else:
+        results.append((False, B_UNIT, "missing in %s" % folder))
+    blocks = transcript_blocks(read_text(folder, "commands.txt", results))
+    joined = "\n".join(o for c, o, x in blocks if "journalctl" in c)
+    results.append((bool(joined.strip()), "journal evidence", "journalctl output present, check the cause yourself"
+                    if joined.strip() else "record journalctl -u %s while the unit fails" % B_UNIT))
+    def values(key):
+        for command, output, code in blocks:
+            if "systemctl" not in command or "show" not in command or code != 0:
+                continue
+            for m in re.findall(r"(?m)^" + key + r"\s*=\s*(\d+)\s*$", output):
+                yield int(m)
+            if ("--value" in command or "-P" in command) and key in command and output.strip().isdigit():
+                yield int(output.strip())
+    pids, restarts = list(values("MainPID")), list(values("NRestarts"))
+    kill = any("systemctl" in c and re.search(r"--kill-whom?(?:=|\s+)main\b", c)
+               and re.search(r"(?:--signal(?:=|\s+)|-s\s*)(?:SIGKILL|KILL|9)\b", c) for c, o, x in blocks)
+    ok = kill and len(set(p for p in pids if p)) >= 2 and len(restarts) >= 2 and restarts[-1] > restarts[0]
+    results.append((ok, "crash and restart", "two different MainPIDs and a higher NRestarts around the kill"
+                    if ok else "record systemctl show -p MainPID -p NRestarts before and after the kill"))
+    stopped = any("is-active" in c and o.strip() == "inactive" for c, o, x in blocks)
+    results.append((stopped, "deliberate stop", "is-active printed inactive after the stop" if stopped
+                    else "record systemctl is-active after the stop and the five-second wait"))
+    check_notes(folder, results, 2)
+
+
+def check_c(folder, results):
+    for name in ("backup.sh", "restore.sh"):
+        path = os.path.join(folder, name)
+        if os.path.isfile(path):
+            syntax = run(["bash", "-n", path], check=False)
+            results.append((syntax.returncode == 0, name + " syntax", syntax.stderr.strip() or "bash -n is clean"))
+        else:
+            results.append((False, name, "missing in %s" % folder))
+    cron = read_text(folder, "crontab.txt", results)
+    jobs = [line for line in cron.splitlines() if line.strip() and not line.lstrip().startswith("#")
+            and not re.match(r"^\s*[A-Za-z_][A-Za-z0-9_]*\s*=", line)]
+    fields = jobs[0].split(None, 5) if len(jobs) == 1 else []
+    daily = len(fields) == 6 and fields[0] in ("0", "00") and fields[1] in ("2", "02") and fields[2:5] == ["*"] * 3
+    results.append((daily, "final crontab", "one job at 0 2 * * *" if daily else "need exactly one job line "
+                    "with the schedule 0 2 * * * (found %d job lines)" % len(jobs)))
+    if daily:
+        command = fields[5]
+        results.append((LAB + "/c/bin/backup.sh" in command and "2>&1" in command and ">" in command,
+                        "cron command", "absolute script path and both streams to the log"
+                        if LAB + "/c/bin/backup.sh" in command and "2>&1" in command else
+                        "run %s/c/bin/backup.sh and send stdout and stderr to an absolute log path" % LAB))
+    try:
+        with open(os.path.join(folder, "snapshots.json"), encoding="utf-8") as handle:
+            snaps = json.load(handle)
+        names_ok = all(name in snaps for name in SNAPSHOT_NAMES)
+        rel = names_ok and snaps["before_backup"]["rows"] == snaps["restored"]["rows"] and \
+            snaps["live_before_restore"]["rows"] == snaps["live_after_restore"]["rows"] and \
+            snaps["before_backup"]["rows"] != snaps["live_after_restore"]["rows"]
+        results.append((bool(rel), "snapshots.json", "four snapshots, restored == before_backup, live unchanged by "
+                        "the restore" if rel else "need the four named snapshots with those relations"))
+    except (OSError, ValueError, KeyError, TypeError):
+        results.append((False, "snapshots.json", "missing or not valid JSON"))
+    blocks = transcript_blocks(read_text(folder, "commands.txt", results))
+    backup_paths = [line.strip() for c, o, x in blocks if c.rstrip().endswith("backup.sh") and x == 0
+                    for line in o.splitlines() if line.strip().endswith(".dump")]
+    restored = [c for c, o, x in blocks if "restore.sh" in c and x == 0]
+    linked = bool(backup_paths) and any(backup_paths[0] in c for c in restored)
+    results.append((linked, "restore of the first backup", "restore.sh ran on the path backup.sh printed" if linked
+                    else "record backup.sh, then restore.sh with the path it printed"))
+    failed = any("--test-missing-db" in c and x not in (None, 0) for c, o, x in blocks)
+    results.append((failed, "failure test", "--test-missing-db exited non-zero" if failed
+                    else "record backup.sh --test-missing-db and its exit code"))
+    minimal = any("minimal-env" in c and x == 0 for c, o, x in blocks)
+    results.append((minimal, "minimal environment", "labctl minimal-env c backup.sh succeeded" if minimal
+                    else "record sudo ./labctl minimal-env c backup.sh"))
+    every_minute = any("crontab" in c and re.search(r"(?m)^\s*\*\s+\*\s+\*\s+\*\s+\*\s+\S", o) for c, o, x in blocks)
+    results.append((every_minute, "test schedule only", "every-minute entry recorded, verify actual run in log" if every_minute
+                    else "record crontab -l while the * * * * * line is installed"))
+    check_notes(folder, results, 3)
+
+
+def read_text(folder, name, results):
+    path = os.path.join(folder, name)
+    if not os.path.isfile(path):
+        results.append((False, name, "missing in %s" % folder))
+        return ""
+    with open(path, encoding="utf-8", errors="replace") as handle:
+        return handle.read()
+
+
+def check_notes(folder, results, questions):
+    text = read_text(folder, "notes.md", results)
+    if not text.strip():
+        if os.path.isfile(os.path.join(folder, "notes.md")):
+            results.append((False, "notes.md", "empty file"))
+        return
+    sections = re.split(r"(?m)^##\s+", text)[1:]
+    answered = [s for s in sections if re.sub(r"<!--.*?-->", "", s.partition("\n")[2], flags=re.S).strip()]
+    results.append((True, "notes.md", "file present, %d non-empty template sections found. Review all %d answers."
+                    % (len(answered), questions)))
+
+
+def parse_unit(text):
+    """{(section, key): [values]} with systemd's rules for comments, continuations and empty resets."""
+    values, section, pending = {}, "", ""
+    for raw in text.splitlines():
+        line = pending + raw.strip()
+        pending = ""
+        if line.endswith("\\"):
+            pending = line[:-1] + " "
+            continue
+        if not line or line.startswith(("#", ";")):
+            continue
+        if line.startswith("[") and line.endswith("]"):
+            section = line[1:-1].strip()
+            continue
+        key, sep, value = line.partition("=")
+        if not sep:
+            continue
+        key, value = key.strip(), value.strip()
+        if value == "":
+            values[(section, key)] = []
+        else:
+            values.setdefault((section, key), []).append(value)
+    return values
+
+
+def cmd_check(args):
+    base = os.path.expanduser("~%s" % learner()) if os.geteuid() == 0 else os.path.expanduser("~")
+    folder = os.path.abspath(args.folder or os.path.join(base, "week3-submissions", args.part))
+    if not os.path.isdir(folder):
+        raise LabError("%s does not exist; put your files there or pass the folder" % folder, 2)
+    say("FILES AND TRANSCRIPT ONLY - no scripts or services executed. This is not a grade.")
+    say({"a": "Deployment, probing and rollback were NOT tested. A script with no probe can pass these checks.",
+         "b": "Service startup, restart and recovery were NOT tested.",
+         "c": "Backup, restore and actual cron execution were NOT tested."}[args.part])
+    results = []
+    {"a": check_a, "b": check_b, "c": check_c}[args.part](folder, results)
+    width = max(len(name) for _, name, _ in results)
+    say("self-check of exercise %s in %s" % (args.part, folder))
+    for ok, name, detail in results:
+        say("%-4s %-*s  %s" % ("ok" if ok else "FAIL", width, name, detail))
+    say("Check equivalent commands manually. Even all ok here cannot guarantee correct behavior or full credit.")
+    return 0 if all(ok for ok, _, _ in results) else 1
+
+
+# ---------------------------------------------------------------------------------------------- the CLI
+
+def build_parser():
+    parser = argparse.ArgumentParser(prog="labctl", description=__doc__.split("\n\n")[0],
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = parser.add_subparsers(dest="command", metavar="COMMAND")
+    sub.required = True
+    p = sub.add_parser("provision", help="install and check the common lab resources (sudo)",
+                       description="Show the planned changes, then install packages, accounts, the private "
+                                   "PostgreSQL cluster and the helper. Running it again keeps your work.")
+    p.add_argument("--yes", action="store_true", help="apply without asking")
+    p.set_defaults(func=cmd_provision)
+    p = sub.add_parser("preflight", help="check that the lab is ready (sudo)",
+                       description="Check Ubuntu, architecture, systemd, tools, cron, the private socket, role "
+                                   "access, permissions and port conflicts. Changes nothing.")
+    p.set_defaults(func=cmd_preflight)
+    p = sub.add_parser("setup", help="create the starting state of one exercise (sudo)",
+                       description="Create one exercise if it does not exist yet. Never overwrites existing work.")
+    p.add_argument("part", choices=["a", "b", "c"])
+    p.set_defaults(func=cmd_setup)
+    p = sub.add_parser("reset", help="throw away one exercise so it can be set up again (sudo)",
+                       description="Remove only the named exercise: its folder, its databases and, for b, its "
+                                   "unit, for c, the job account's crontab.")
+    p.add_argument("part", choices=["a", "b", "c"])
+    p.add_argument("--discard-work", action="store_true", help="confirm that the work in this exercise is lost")
+    p.set_defaults(func=cmd_reset)
+    p = sub.add_parser("probe-release", help="run a release folder once as qbcw3a and check it (sudo)",
+                       description="Start the release in a fresh process as qbcw3a with /opt/qbc14/week03/a/app.env "
+                                   "on 127.0.0.1:18341, check /health (status and database ok), /version (must be "
+                                   "EXPECTED_TAG) and /report (must match the database), then stop that process. "
+                                   "Exit 0 only if every check passes, 1 if the release fails, 2 for bad arguments.")
+    p.add_argument("part", choices=["a"])
+    p.add_argument("directory", metavar="ABSOLUTE_RELEASE_DIRECTORY")
+    p.add_argument("expected_tag", metavar="EXPECTED_TAG")
+    p.set_defaults(func=cmd_probe_release)
+    p = sub.add_parser("inspect-current", help="check what current points to and run it once (sudo)",
+                       description="Resolve /opt/qbc14/week03/a/current, compare its files with the tag of the same "
+                                   "name, then run it once on 127.0.0.1:18331 and check health, version and report.")
+    p.add_argument("part", choices=["a"])
+    p.set_defaults(func=cmd_inspect_current)
+    p = sub.add_parser("snapshot", help="print the jobs of the live or restore database (sudo)",
+                       description="Print every job (id, status, attempts) in id order, the report and a SHA-256 "
+                                   "fingerprint of the rows. With --save NAME --to FILE, also store it under NAME.")
+    p.add_argument("part", choices=["c"])
+    p.add_argument("which", choices=["live", "restore"])
+    p.add_argument("--save", metavar="NAME", help="one of: " + ", ".join(SNAPSHOT_NAMES))
+    p.add_argument("--to", metavar="FILE", help="the snapshots.json to update")
+    p.set_defaults(func=cmd_snapshot)
+    p = sub.add_parser("mutate", help="insert J07 and remove J04 in the live database of c (sudo)",
+                       description="The documented change of exercise C. Works once per setup.")
+    p.add_argument("part", choices=["c"])
+    p.set_defaults(func=cmd_mutate)
+    p = sub.add_parser("prepare-restore", help="make qbcw3_c_restore empty again (sudo)",
+                       description="Drop and create qbcw3_c_restore, owned by qbcw3c. Never touches qbcw3_c_live.")
+    p.add_argument("part", choices=["c"])
+    p.add_argument("--discard-restore", action="store_true", help="confirm that the restore database is emptied")
+    p.set_defaults(func=cmd_prepare_restore)
+    p = sub.add_parser("minimal-env", help="run a lab script the way cron would (sudo)",
+                       description="Run a script from /opt/qbc14/week03/c/bin as its job "
+                                   "account, from that account's home, with only HOME, LOGNAME, SHELL=/bin/sh and "
+                                   "PATH=/usr/bin:/bin. Exits with the script's exit code.")
+    p.add_argument("part", choices=["c"])
+    p.add_argument("script")
+    p.add_argument("args", nargs=argparse.REMAINDER)
+    p.set_defaults(func=cmd_minimal_env)
+    p = sub.add_parser("down", help="stop the lab services, keep every file (sudo)")
+    p.set_defaults(func=cmd_down)
+    p = sub.add_parser("cleanup", help="remove the whole lab, keep ~/week3-submissions (sudo)")
+    p.add_argument("--discard-all", action="store_true", help="confirm that the lab is removed")
+    p.set_defaults(func=cmd_cleanup)
+    p = sub.add_parser("check", help="self-check the files of one submission",
+                       description="Check the files and recorded evidence in ~/week3-submissions/PART against the "
+                                   "published requirements. It does not run your scripts.")
+    p.add_argument("part", choices=["a", "b", "c"])
+    p.add_argument("folder", nargs="?")
+    p.set_defaults(func=cmd_check)
+    return parser
+
+
+def main(argv=None):
+    args = build_parser().parse_args(argv)
+    try:
+        return args.func(args)
+    except LabError as exc:
+        warn("labctl: %s" % exc)
+        return exc.code
+    except KeyboardInterrupt:
+        warn("labctl: interrupted")
+        return 130
+
+
+if __name__ == "__main__":
+    sys.exit(main())

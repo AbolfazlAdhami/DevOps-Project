@@ -1,0 +1,22 @@
+# qbc14-week03-lab
+# The private PostgreSQL 16 cluster of the week 3 lab: Unix socket /run/qbc14-week03-pg, port 15433,
+# no TCP listener, peer authentication. Installed by labctl provision.
+[Unit]
+Description=QBC14 week 3 lab database (private PostgreSQL 16 cluster)
+After=network.target
+
+[Service]
+Type=notify
+User=qbcw3db
+Group=qbcw3db
+RuntimeDirectory=qbc14-week03-pg
+RuntimeDirectoryMode=0755
+ExecStart=/usr/lib/postgresql/16/bin/postgres -D /opt/qbc14/week03/postgres
+ExecReload=/bin/kill -HUP $MAINPID
+KillMode=mixed
+KillSignal=SIGINT
+TimeoutSec=120
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

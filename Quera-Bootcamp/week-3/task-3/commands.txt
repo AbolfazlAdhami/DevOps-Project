@@ -1,0 +1,117 @@
+$ sudo ls -1A /opt/qbc14/week03/c/backups
+exit=0
+
+$ sudo -u qbcw3c /opt/qbc14/week03/c/bin/backup.sh --test-missing-db
+pg_dump: error: connection to server on socket "/run/qbc14-week03-pg/.s.PGSQL.15433" failed: FATAL:  database "qbcw3_c_missing" does not exist
+backup.sh: pg_dump of qbcw3_c_missing failed; no backup was published
+exit=1
+
+$ sudo ls -1A /opt/qbc14/week03/c/backups
+exit=0
+
+$ sudo -u qbcw3c /opt/qbc14/week03/c/bin/restore.sh /opt/qbc14/week03/c/backups/missing.dump
+restore.sh: /opt/qbc14/week03/c/backups/missing.dump is not a readable file
+exit=1
+
+$ sudo /home/ubuntu/qbc14-week03/labctl snapshot c live --save before_backup --to snapshots.json
+{"rows":[{"id":"J01","status":"done","attempts":1},{"id":"J02","status":"done","attempts":1},{"id":"J03","status":"done","attempts":1},{"id":"J04","status":"flagged","attempts":2},{"id":"J05","status":"flagged","attempts":3},{"id":"J06","status":"done","attempts":1}],"report":{"processed":6,"flagged_ids":["J04","J05"]},"fingerprint":"sha256:2e2f1e64256121c23d502bb8043dd8d5d78bfcba1a2e360b3d3cb167bdde957c"}
+saved as before_backup in /home/ubuntu/week3-submissions/c/snapshots.json
+exit=0
+
+$ sudo -u qbcw3c /opt/qbc14/week03/c/bin/backup.sh
+/opt/qbc14/week03/c/backups/qbcw3_c_live-20261224T073248Z-C9SwcX.dump
+exit=0
+
+$ sudo /home/ubuntu/qbc14-week03/labctl mutate c
+qbcw3_c_live changed: inserted J07 (done, 1 attempt) and removed J04
+rows now: J01 J02 J03 J05 J06 J07
+exit=0
+
+$ sudo /home/ubuntu/qbc14-week03/labctl snapshot c live --save live_before_restore --to snapshots.json
+{"rows":[{"id":"J01","status":"done","attempts":1},{"id":"J02","status":"done","attempts":1},{"id":"J03","status":"done","attempts":1},{"id":"J05","status":"flagged","attempts":3},{"id":"J06","status":"done","attempts":1},{"id":"J07","status":"done","attempts":1}],"report":{"processed":6,"flagged_ids":["J05"]},"fingerprint":"sha256:81b23d6666a3081080f1aedb81ff63b88dee8548ef443f84cff9aead5464e927"}
+saved as live_before_restore in /home/ubuntu/week3-submissions/c/snapshots.json
+exit=0
+
+$ sudo -u qbcw3c /opt/qbc14/week03/c/bin/restore.sh /opt/qbc14/week03/c/backups/qbcw3_c_live-20261224T073248Z-C9SwcX.dump
+restore.sh: restored /opt/qbc14/week03/c/backups/qbcw3_c_live-20261224T073248Z-C9SwcX.dump into qbcw3_c_restore
+exit=0
+
+$ sudo /home/ubuntu/qbc14-week03/labctl snapshot c restore --save restored --to snapshots.json
+{"rows":[{"id":"J01","status":"done","attempts":1},{"id":"J02","status":"done","attempts":1},{"id":"J03","status":"done","attempts":1},{"id":"J04","status":"flagged","attempts":2},{"id":"J05","status":"flagged","attempts":3},{"id":"J06","status":"done","attempts":1}],"report":{"processed":6,"flagged_ids":["J04","J05"]},"fingerprint":"sha256:2e2f1e64256121c23d502bb8043dd8d5d78bfcba1a2e360b3d3cb167bdde957c"}
+saved as restored in /home/ubuntu/week3-submissions/c/snapshots.json
+exit=0
+
+$ sudo /home/ubuntu/qbc14-week03/labctl snapshot c live --save live_after_restore --to snapshots.json
+{"rows":[{"id":"J01","status":"done","attempts":1},{"id":"J02","status":"done","attempts":1},{"id":"J03","status":"done","attempts":1},{"id":"J05","status":"flagged","attempts":3},{"id":"J06","status":"done","attempts":1},{"id":"J07","status":"done","attempts":1}],"report":{"processed":6,"flagged_ids":["J05"]},"fingerprint":"sha256:81b23d6666a3081080f1aedb81ff63b88dee8548ef443f84cff9aead5464e927"}
+saved as live_after_restore in /home/ubuntu/week3-submissions/c/snapshots.json
+exit=0
+
+$ sudo /home/ubuntu/qbc14-week03/labctl minimal-env c backup.sh
+minimal-env: /opt/qbc14/week03/c/bin/backup.sh as qbcw3c, from /opt/qbc14/week03/home/qbcw3c, with only HOME, LOGNAME, SHELL=/bin/sh and PATH=/usr/bin:/bin
+/opt/qbc14/week03/c/backups/qbcw3_c_live-20261224T073403Z-kim4Lh.dump
+exit=0
+
+$ sudo crontab -u qbcw3c every-minute.cron
+exit=0
+
+$ sudo crontab -u qbcw3c -l
+* * * * * /opt/qbc14/week03/c/bin/backup.sh >> /opt/qbc14/week03/c/logs/backup.log 2>&1
+exit=0
+
+$ date
+Thu Dec 24 11:04:42 +0330 2026
+exit=0
+
+$ sudo cat /opt/qbc14/week03/c/logs/backup.log
+cat: /opt/qbc14/week03/c/logs/backup.log: No such file or directory
+exit=1
+
+$ sudo journalctl -u cron --no-pager --since "-5min" | grep "(qbcw3c) CMD" | tail -n 3
+exit=0
+
+$ sudo crontab -u qbcw3c crontab.txt
+exit=0
+
+$ sudo crontab -u qbcw3c -l
+0 2 * * * /opt/qbc14/week03/c/bin/backup.sh >> /opt/qbc14/week03/c/logs/backup.log 2>&1
+exit=0
+
+$ timedatectl show -p Timezone
+Timezone=Asia/Tehran
+exit=0
+
+$ sudo crontab -u qbcw3c every-minute.cron
+exit=0
+
+$ sudo crontab -u qbcw3c -l
+* * * * * /opt/qbc14/week03/c/bin/backup.sh >> /opt/qbc14/week03/c/logs/backup.log 2>&1
+exit=0
+
+$ date
+Thu Dec 24 11:09:07 +0330 2026
+exit=0
+
+$ sudo cat /opt/qbc14/week03/c/logs/backup.log
+/opt/qbc14/week03/c/backups/qbcw3_c_live-20261224T073601Z-ZWlCNl.dump
+/opt/qbc14/week03/c/backups/qbcw3_c_live-20261224T073701Z-82lZye.dump
+/opt/qbc14/week03/c/backups/qbcw3_c_live-20261224T073801Z-MkVWaF.dump
+/opt/qbc14/week03/c/backups/qbcw3_c_live-20261224T073901Z-fRaflD.dump
+exit=0
+
+$ sudo journalctl -u cron --no-pager --since "-5min" | grep "(qbcw3c) CMD" | tail -n 3
+Dec 24 11:07:01 qbc14-week3 CRON[7059]: (qbcw3c) CMD (/opt/qbc14/week03/c/bin/backup.sh >> /opt/qbc14/week03/c/logs/backup.log 2>&1)
+Dec 24 11:08:01 qbc14-week3 CRON[7074]: (qbcw3c) CMD (/opt/qbc14/week03/c/bin/backup.sh >> /opt/qbc14/week03/c/logs/backup.log 2>&1)
+Dec 24 11:09:01 qbc14-week3 CRON[7089]: (qbcw3c) CMD (/opt/qbc14/week03/c/bin/backup.sh >> /opt/qbc14/week03/c/logs/backup.log 2>&1)
+exit=0
+
+$ sudo crontab -u qbcw3c crontab.txt
+exit=0
+
+$ sudo crontab -u qbcw3c -l
+0 2 * * * /opt/qbc14/week03/c/bin/backup.sh >> /opt/qbc14/week03/c/logs/backup.log 2>&1
+exit=0
+
+$ timedatectl show -p Timezone
+Timezone=Asia/Tehran
+exit=0
+

@@ -1,0 +1,168 @@
+{
+  "before_backup": {
+    "rows": [
+      {
+        "id": "J01",
+        "status": "done",
+        "attempts": 1
+      },
+      {
+        "id": "J02",
+        "status": "done",
+        "attempts": 1
+      },
+      {
+        "id": "J03",
+        "status": "done",
+        "attempts": 1
+      },
+      {
+        "id": "J04",
+        "status": "flagged",
+        "attempts": 2
+      },
+      {
+        "id": "J05",
+        "status": "flagged",
+        "attempts": 3
+      },
+      {
+        "id": "J06",
+        "status": "done",
+        "attempts": 1
+      }
+    ],
+    "report": {
+      "processed": 6,
+      "flagged_ids": [
+        "J04",
+        "J05"
+      ]
+    },
+    "fingerprint": "sha256:2e2f1e64256121c23d502bb8043dd8d5d78bfcba1a2e360b3d3cb167bdde957c"
+  },
+  "live_before_restore": {
+    "rows": [
+      {
+        "id": "J01",
+        "status": "done",
+        "attempts": 1
+      },
+      {
+        "id": "J02",
+        "status": "done",
+        "attempts": 1
+      },
+      {
+        "id": "J03",
+        "status": "done",
+        "attempts": 1
+      },
+      {
+        "id": "J05",
+        "status": "flagged",
+        "attempts": 3
+      },
+      {
+        "id": "J06",
+        "status": "done",
+        "attempts": 1
+      },
+      {
+        "id": "J07",
+        "status": "done",
+        "attempts": 1
+      }
+    ],
+    "report": {
+      "processed": 6,
+      "flagged_ids": [
+        "J05"
+      ]
+    },
+    "fingerprint": "sha256:81b23d6666a3081080f1aedb81ff63b88dee8548ef443f84cff9aead5464e927"
+  },
+  "restored": {
+    "rows": [
+      {
+        "id": "J01",
+        "status": "done",
+        "attempts": 1
+      },
+      {
+        "id": "J02",
+        "status": "done",
+        "attempts": 1
+      },
+      {
+        "id": "J03",
+        "status": "done",
+        "attempts": 1
+      },
+      {
+        "id": "J04",
+        "status": "flagged",
+        "attempts": 2
+      },
+      {
+        "id": "J05",
+        "status": "flagged",
+        "attempts": 3
+      },
+      {
+        "id": "J06",
+        "status": "done",
+        "attempts": 1
+      }
+    ],
+    "report": {
+      "processed": 6,
+      "flagged_ids": [
+        "J04",
+        "J05"
+      ]
+    },
+    "fingerprint": "sha256:2e2f1e64256121c23d502bb8043dd8d5d78bfcba1a2e360b3d3cb167bdde957c"
+  },
+  "live_after_restore": {
+    "rows": [
+      {
+        "id": "J01",
+        "status": "done",
+        "attempts": 1
+      },
+      {
+        "id": "J02",
+        "status": "done",
+        "attempts": 1
+      },
+      {
+        "id": "J03",
+        "status": "done",
+        "attempts": 1
+      },
+      {
+        "id": "J05",
+        "status": "flagged",
+        "attempts": 3
+      },
+      {
+        "id": "J06",
+        "status": "done",
+        "attempts": 1
+      },
+      {
+        "id": "J07",
+        "status": "done",
+        "attempts": 1
+      }
+    ],
+    "report": {
+      "processed": 6,
+      "flagged_ids": [
+        "J05"
+      ]
+    },
+    "fingerprint": "sha256:81b23d6666a3081080f1aedb81ff63b88dee8548ef443f84cff9aead5464e927"
+  }
+}

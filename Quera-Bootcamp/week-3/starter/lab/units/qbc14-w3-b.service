@@ -1,0 +1,17 @@
+# qbc14-week03-lab
+[Unit]
+Description=Queue Report, exercise B (QBC14 week 3)
+Requires=qbc14-w3-db.service
+After=qbc14-w3-db.service
+
+[Service]
+Type=simple
+User=qbcw3b
+Group=qbcw3b
+EnvironmentFile=/opt/qbc14/week03/b/config/app.env
+WorkingDirectory=/opt/qbc14/week03/b/release
+ExecStart=/usr/bin/python3 /opt/qbc14/week03/b/release/app.py
+Restart=no
+
+[Install]
+WantedBy=multi-user.target
