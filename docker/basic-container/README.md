@@ -1,81 +1,101 @@
-# پروژهٔ مبانی کانتینر در لینوکس
+# Linux Container Fundamentals
 
-این پروژه مجموعه‌ای از مثال‌های آموزشی پایتون و پیکربندی Vagrant است که چند مفهوم پایه در مدیریت فرایندها و ساخت محیط ایزوله در لینوکس را نشان می‌دهد. هدف کدها آموزش و آزمایش است؛ این پروژه یک ابزار کانتینرسازی کامل یا جایگزین Docker نیست.
+Small, hands-on Python examples for exploring Linux process behavior and some of the primitives used to build isolated environments. The repository includes experiments with namespaces, `chroot`, OverlayFS, and cgroups, plus demonstrations of orphan and zombie processes.
 
-> **هشدار:** بعضی مثال‌ها عمداً فرایند یا حافظه ایجاد می‌کنند و ممکن است منابع سیستم را مصرف کنند. اسکریپت `first.py` نیز عملیات سطح پایین و نیازمند دسترسی بالا انجام می‌دهد. آن‌ها را فقط در محیط آزمایشی و قابل‌اعتماد اجرا کنید.
+> **Learning project only.** This repository is not a production container runtime and is not a replacement for Docker, Podman, or other container tools. Some examples can consume system resources or perform privileged system operations.
 
-## محتویات
+## Project graphic
 
-| فایل | توضیح |
+![Linux Container Fundamentals — project graphic](linkedin-container-fundamentals.jpg)
+
+<!-- Download the graphic as [JPEG](linkedin-container-fundamentals.jpg) or [SVG](linkedin-container-fundamentals.svg). -->
+
+## Contents
+
+| File | Description |
 | --- | --- |
-| `first.py` | نمونه‌ای آزمایشی برای استفاده از namespaceهای لینوکس، اجرای پوسته در محیط chroot، و اتصال یک فایل‌سیستم Overlay. همچنین تلاش می‌کند محدودیت حافظه را از طریق cgroup تنظیم کند. |
-| `cgroup-sim.py` | شبیه‌سازی سادهٔ رشد مصرف حافظه با تخصیص پیوستهٔ بلوک‌های یک مگابایتی. برنامه پیش از شروع منتظر ورودی می‌ماند و پس از آن بدون توقف حافظه تخصیص می‌دهد. |
-| `orphan.py` | مثال آموزشی `fork()` که فرایند والد زودتر از فرزند خارج می‌شود تا فرزند به فرایند دیگری واگذار شود. |
-| `zombie.py` | مثال آموزشی فرایند zombie: فرزند خارج می‌شود و والد برای مدتی وضعیت خروج آن را دریافت نمی‌کند. |
-| `Vagrantfile` | تعریف یک ماشین مجازی Ubuntu Jammy با منابع محدود و نصب Python 3 هنگام provision. |
-| `.gitignore` | نادیده گرفتن فایل‌های محیط Vagrant و تنظیمات IDE. |
+| [`first.py`](first.py) | Experimental Linux isolation example using `clone()`, Linux namespaces, OverlayFS mounts, `chroot`, and a cgroup memory limit. |
+| [`cgroup-sim.py`](cgroup-sim.py) | Allocates memory continuously in 1 MiB increments to demonstrate memory growth. |
+| [`orphan.py`](orphan.py) | Uses `fork()` to demonstrate a child process continuing after its parent exits. |
+| [`zombie.py`](zombie.py) | Uses `fork()` to demonstrate a child that has exited but has not yet been reaped by its parent. |
+| [`Vagrantfile`](Vagrantfile) | Defines an Ubuntu Jammy VM, configures VirtualBox resources and installs Python 3 during provisioning. |
+| [`linkedin-container-fundamentals.svg`](linkedin-container-fundamentals.svg) / [`linkedin-container-fundamentals.jpg`](linkedin-container-fundamentals.jpg) | Original 1200×627 graphic in vector and JPEG formats. |
 
-## پیش‌نیازها
+## Requirements
 
-- برای اجرای `first.py`، یک سیستم **Linux** لازم است. این کد به قابلیت‌های Linux مانند `clone`، namespaceها، `mount`، `chroot` و cgroup وابسته است و روی macOS یا Windows مستقیماً قابل اجرا نیست.
-- بخش‌هایی از `first.py` به دسترسی root یا قابلیت‌های معادل نیاز دارند. استفاده از `sudo` بدون بررسی کد و محیط توصیه نمی‌شود.
-- پیاده‌سازی cgroup در `first.py` مسیرهای cgroup v1 را فرض می‌کند؛ در سیستم‌های cgroup v2 ممکن است کار نکند.
-- برای استفاده از ماشین مجازی، Vagrant و یک provider سازگار (در این فایل VirtualBox) نیاز است.
-- مثال‌های `orphan.py` و `zombie.py` از `os.fork()` استفاده می‌کنند و برای سیستم‌های شبه‌یونیکس طراحی شده‌اند.
+- Python 3 for the Python examples.
+- Linux for `first.py` and the `fork()`-based process examples. These scripts use Linux/Unix-specific system calls and are not directly portable to Windows or macOS.
+- Vagrant and VirtualBox to create the VM defined in `Vagrantfile`.
 
-## راه‌اندازی ماشین مجازی
+`first.py` specifically assumes cgroup v1 paths and fixed directories under `/home/vagrant`. Systems using cgroup v2 or different filesystem layouts may not work without adapting the script. It also uses operations such as `mount`, `chroot`, and namespace creation, which generally require suitable Linux capabilities or root privileges.
 
-از پوشهٔ پروژه اجرا کنید:
+## Getting started
 
-```bash
-vagrant up
-vagrant ssh
-```
+### Run the examples on Linux
 
-در زمان راه‌اندازی، اسکریپت provision درون ماشین `apt-get update`، ارتقای بسته‌ها و نصب `python3` و `python3-pip` را انجام می‌دهد. پیکربندی فعلی حافظهٔ ماشین را روی ۱ گیگابایت و تعداد CPU را روی ۲ قرار می‌دهد.
-
-نکته: پوشهٔ پروژه در پیکربندی فعلی به مسیر `/vagrant` در ماشین مهمان همگام‌سازی نمی‌شود (`synced_folder` غیرفعال است). بنابراین فایل‌ها را جداگانه داخل ماشین قرار دهید یا تنظیم همگام‌سازی را متناسب با نیازتان فعال کنید. پورت مهمان ۸۰ نیز به پورت ۸۰۸۰ میزبان هدایت می‌شود، اما این پروژه سرویسی برای اجرا روی پورت ۸۰ تعریف نکرده است.
-
-برای خاموش کردن ماشین:
+Clone the repository and enter its directory:
 
 ```bash
-vagrant halt
+git clone <repository-url>
+cd basic-container
 ```
 
-## اجرای مثال‌ها
-
-در محیط مناسب، هر مثال را جداگانه اجرا کنید:
+Run the examples individually:
 
 ```bash
 python3 orphan.py
 python3 zombie.py
 ```
 
-این دو برنامه با تأخیر اجرا می‌شوند تا بتوان وضعیت فرایندها را در ابزارهایی مانند `ps` مشاهده کرد. مثال zombie تقریباً ۳۰ ثانیه منتظر می‌ماند؛ مثال orphan ابتدا والد را خارج می‌کند و فرزند پس از تأخیر خود خارج می‌شود.
+The process examples intentionally wait so you can inspect process state with tools such as `ps`. The orphan example exits its parent after 10 seconds; its child exits after 30 seconds. The zombie example leaves the exited child unreaped while its parent sleeps for 30 seconds.
 
-برای مشاهدهٔ رشد مصرف حافظه:
+To observe memory growth:
 
 ```bash
 python3 cgroup-sim.py
 ```
 
-پس از نمایش پیام انتظار، Enter بزنید تا تخصیص پیوستهٔ حافظه آغاز شود. برای جلوگیری از فشار غیرضروری به سیستم، آزمایش را کوتاه نگه دارید و با `Ctrl+C` متوقف کنید.
+Press Enter when prompted to start allocating memory. Stop it with `Ctrl+C` before it consumes excessive resources.
 
-`first.py` یک نمونهٔ سطح پایین و ناقص برای آزمایش ایزوله‌سازی است. پیش از اجرا، مسیرهای فایل‌سیستم، پشتیبانی cgroup، دسترسی‌ها و عملیات mount را در یک محیط دورریختنی بررسی کنید. اجرای آن ممکن است به‌دلیل تنظیمات سیستم یا خطا در عملیات سیستمی موفق نشود.
+`first.py` is an experimental, privileged Linux example. Review its hard-coded paths and system calls before attempting to run it; use a disposable Linux VM rather than a production machine.
 
-## بررسی نحوی کدهای پایتون
+### Start the Vagrant VM
 
-برای بررسی کامپایل نحوی بدون اجرای مثال‌ها:
+With Vagrant and VirtualBox installed, run from the project directory:
+
+```bash
+vagrant up
+vagrant ssh
+```
+
+The VM uses the `ubuntu/jammy64` box, 1 GiB of memory, and 2 CPUs. Provisioning updates and upgrades system packages, then installs `python3` and `python3-pip`.
+
+Manage the VM with:
+
+```bash
+vagrant halt     # Stop the VM
+vagrant destroy  # Delete the VM
+```
+
+**Vagrant configuration note:** The project directory is not synced into the guest because the synced folder is explicitly disabled. Copy project files into the VM or change that setting if you want to run them there. The Vagrantfile also forwards guest port 80 to host port 8080, but this repository does not configure a web server.
+
+## Syntax check
+
+Check Python syntax without running the examples:
 
 ```bash
 python3 -m py_compile cgroup-sim.py first.py orphan.py zombie.py
 ```
 
-این دستور ممکن است پوشهٔ `__pycache__` ایجاد کند.
+This command may create a `__pycache__` directory.
 
-## محدودیت‌ها
+## Safety and limitations
 
-- مثال‌ها برای آموزش مفاهیم جداگانه هستند و مدیریت خطا، پاک‌سازی منابع، امنیت و سازگاری چندسکویی در آن‌ها کامل نیست.
-- `first.py` از مسیرهای ثابت در `/home/vagrant` و فرض‌های مرتبط با cgroup v1 استفاده می‌کند.
-- `cgroup-sim.py` عمداً محدودیتی برای مقدار حافظه یا مدت اجرا ندارد.
-- نمونه‌های فرایندی را در محیط production اجرا نکنید.
+- `cgroup-sim.py` allocates memory indefinitely; it has no built-in limit.
+- `first.py` performs low-level system operations and assumes specific paths and cgroup v1 behavior. System-call failures are not handled robustly.
+- The process examples intentionally demonstrate transient process states and use `fork()`.
+- Run these examples only in a controlled, disposable environment. Do not use them on production systems.
+
+## License
+
+No license is currently specified. Unless a license is added, the repository should not be assumed to grant permission for reuse or redistribution.
