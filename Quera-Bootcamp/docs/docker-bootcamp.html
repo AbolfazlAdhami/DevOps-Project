@@ -1,0 +1,1350 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Quera DevOps Bootcamp — Docker</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --quera-cyan: #00aeef;
+      --quera-cyan-dim: #0090c5;
+      --quera-cyan-soft: rgba(0, 174, 239, 0.12);
+      --ink: #0b1220;
+      --ink-soft: #243044;
+      --muted: #5a6b82;
+      --line: #d7e0ec;
+      --paper: #f5f8fc;
+      --white: #ffffff;
+      --code-bg: #0f1724;
+      --code-fg: #e8eef7;
+      --ok: #0d9f6e;
+      --warn: #c47a00;
+      --danger: #c0392b;
+      --radius: 12px;
+      --shadow: 0 10px 30px rgba(15, 23, 36, 0.08);
+      --max: 980px;
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      font-family: "Outfit", sans-serif;
+      color: var(--ink);
+      background:
+        radial-gradient(1200px 500px at 10% -10%, rgba(0, 174, 239, 0.18), transparent 60%),
+        radial-gradient(900px 400px at 100% 0%, rgba(0, 144, 197, 0.10), transparent 55%),
+        linear-gradient(180deg, #eef5fb 0%, var(--paper) 28%, #eef3f8 100%);
+      line-height: 1.65;
+    }
+
+    a { color: var(--quera-cyan-dim); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      backdrop-filter: blur(12px);
+      background: rgba(245, 248, 252, 0.88);
+      border-bottom: 1px solid var(--line);
+    }
+    .topbar-inner {
+      max-width: calc(var(--max) + 80px);
+      margin: 0 auto;
+      padding: 0.85rem 1.25rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+    }
+    .brand img { height: 28px; width: auto; display: block; }
+    .brand span { color: var(--ink-soft); font-weight: 500; font-size: 0.95rem; }
+    .nav { display: flex; gap: 0.75rem; flex-wrap: wrap; }
+    .nav a {
+      color: var(--ink-soft);
+      font-weight: 600;
+      font-size: 0.92rem;
+      padding: 0.35rem 0.7rem;
+      border-radius: 999px;
+      text-decoration: none;
+    }
+    .nav a:hover { background: var(--quera-cyan-soft); color: var(--quera-cyan-dim); }
+
+    .wrap {
+      max-width: calc(var(--max) + 80px);
+      margin: 0 auto;
+      padding: 1.5rem 1.25rem 4rem;
+    }
+
+    .hero {
+      padding: 2.5rem 0 1.5rem;
+      display: grid;
+      gap: 1.25rem;
+    }
+    .hero-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      width: fit-content;
+      background: var(--quera-cyan-soft);
+      color: var(--quera-cyan-dim);
+      border: 1px solid rgba(0, 174, 239, 0.25);
+      border-radius: 999px;
+      padding: 0.35rem 0.85rem;
+      font-weight: 600;
+      font-size: 0.85rem;
+    }
+    .hero h1 {
+      margin: 0;
+      font-size: clamp(2rem, 4vw, 3rem);
+      line-height: 1.15;
+      letter-spacing: -0.03em;
+    }
+    .hero h1 em {
+      font-style: normal;
+      color: var(--quera-cyan-dim);
+    }
+    .hero p {
+      margin: 0;
+      max-width: 60ch;
+      color: var(--muted);
+      font-size: 1.08rem;
+    }
+    .session-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.6rem;
+      margin-top: 0.5rem;
+    }
+    .pill {
+      background: var(--white);
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      padding: 0.45rem 0.9rem;
+      font-size: 0.88rem;
+      font-weight: 600;
+      color: var(--ink-soft);
+      box-shadow: var(--shadow);
+    }
+
+    .toc {
+      background: var(--white);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 1.25rem 1.4rem;
+      box-shadow: var(--shadow);
+      margin: 1.5rem 0 2.5rem;
+    }
+    .toc h2 {
+      margin: 0 0 0.85rem;
+      font-size: 1.05rem;
+    }
+    .toc-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 1rem 1.5rem;
+    }
+    .toc ol {
+      margin: 0;
+      padding-left: 1.15rem;
+      color: var(--ink-soft);
+    }
+    .toc li { margin: 0.25rem 0; }
+    .toc .session-label {
+      font-size: 0.8rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--quera-cyan-dim);
+      font-weight: 700;
+      margin-bottom: 0.35rem;
+    }
+
+    section.session {
+      margin: 3rem 0 1rem;
+    }
+    .session-banner {
+      background: linear-gradient(135deg, #06111f 0%, #0d2138 55%, #0a3a52 100%);
+      color: white;
+      border-radius: 16px;
+      padding: 1.6rem 1.5rem;
+      margin-bottom: 1.75rem;
+      position: relative;
+      overflow: hidden;
+    }
+    .session-banner::after {
+      content: "";
+      position: absolute;
+      right: -40px;
+      top: -40px;
+      width: 180px;
+      height: 180px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(0, 174, 239, 0.45), transparent 70%);
+    }
+    .session-banner h2 {
+      margin: 0 0 0.35rem;
+      font-size: clamp(1.5rem, 3vw, 2rem);
+      position: relative;
+      z-index: 1;
+    }
+    .session-banner p {
+      margin: 0;
+      opacity: 0.85;
+      position: relative;
+      z-index: 1;
+      max-width: 60ch;
+    }
+
+    article.topic {
+      background: var(--white);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 1.4rem 1.4rem 1.5rem;
+      margin: 0 0 1.25rem;
+      box-shadow: 0 6px 20px rgba(15, 23, 36, 0.04);
+    }
+    article.topic > h3 {
+      margin: 0 0 0.75rem;
+      font-size: 1.35rem;
+      letter-spacing: -0.02em;
+      display: flex;
+      align-items: baseline;
+      gap: 0.55rem;
+    }
+    .num {
+      color: var(--quera-cyan);
+      font-family: "IBM Plex Mono", monospace;
+      font-size: 0.95rem;
+      font-weight: 600;
+    }
+    h4 {
+      margin: 1.35rem 0 0.55rem;
+      font-size: 1.05rem;
+      color: var(--ink);
+    }
+    p { margin: 0.55rem 0; color: var(--ink-soft); }
+    ul, ol { color: var(--ink-soft); margin: 0.4rem 0 0.7rem; padding-left: 1.2rem; }
+    li { margin: 0.28rem 0; }
+    strong { color: var(--ink); font-weight: 650; }
+
+    .callout {
+      border-left: 4px solid var(--quera-cyan);
+      background: var(--quera-cyan-soft);
+      padding: 0.85rem 1rem;
+      border-radius: 0 10px 10px 0;
+      margin: 1rem 0;
+      color: var(--ink-soft);
+    }
+    .callout.warn {
+      border-left-color: var(--warn);
+      background: rgba(196, 122, 0, 0.1);
+    }
+    .callout.ok {
+      border-left-color: var(--ok);
+      background: rgba(13, 159, 110, 0.1);
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 0.9rem;
+      margin: 1rem 0;
+    }
+    .compare {
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 1rem;
+      background: #fbfcfe;
+    }
+    .compare h5 {
+      margin: 0 0 0.5rem;
+      font-size: 0.98rem;
+    }
+    .compare.good h5 { color: var(--ok); }
+    .compare.bad h5 { color: var(--danger); }
+    .compare ul { margin: 0; padding-left: 1.1rem; }
+
+    figure.diagram {
+      margin: 1.1rem 0;
+      text-align: center;
+    }
+    figure.diagram img {
+      max-width: 100%;
+      height: auto;
+      border-radius: 10px;
+      border: 1px solid var(--line);
+      background: #fff;
+      box-shadow: var(--shadow);
+    }
+    figcaption {
+      margin-top: 0.55rem;
+      font-size: 0.88rem;
+      color: var(--muted);
+    }
+
+    pre {
+      background: var(--code-bg);
+      color: var(--code-fg);
+      border-radius: 10px;
+      padding: 1rem 1.05rem;
+      overflow-x: auto;
+      font-family: "IBM Plex Mono", monospace;
+      font-size: 0.84rem;
+      line-height: 1.55;
+      margin: 0.75rem 0 1rem;
+      border: 1px solid #1c2a40;
+    }
+    code {
+      font-family: "IBM Plex Mono", monospace;
+      font-size: 0.88em;
+      background: rgba(0, 174, 239, 0.1);
+      color: #046a93;
+      padding: 0.1em 0.35em;
+      border-radius: 4px;
+    }
+    pre code {
+      background: none;
+      color: inherit;
+      padding: 0;
+      font-size: inherit;
+    }
+    .cmd-label {
+      display: inline-block;
+      font-size: 0.75rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--quera-cyan);
+      margin-bottom: 0.25rem;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 0.9rem 0 1.1rem;
+      font-size: 0.94rem;
+    }
+    th, td {
+      border: 1px solid var(--line);
+      padding: 0.65rem 0.75rem;
+      text-align: left;
+      vertical-align: top;
+    }
+    th {
+      background: #eef5fb;
+      color: var(--ink);
+      font-weight: 650;
+    }
+    td { color: var(--ink-soft); background: #fff; }
+
+    .footer {
+      margin-top: 3rem;
+      padding-top: 1.5rem;
+      border-top: 1px solid var(--line);
+      color: var(--muted);
+      font-size: 0.92rem;
+      display: flex;
+      justify-content: space-between;
+      gap: 1rem;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    .footer img { height: 22px; }
+
+    @media print {
+      .topbar { position: static; }
+      body { background: white; }
+      article.topic, .toc, .session-banner { box-shadow: none; break-inside: avoid; }
+      pre { white-space: pre-wrap; }
+    }
+
+    @media (max-width: 640px) {
+      .topbar-inner { flex-direction: column; align-items: flex-start; }
+      article.topic { padding: 1.1rem; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <img src="assets/quera-logo.png" alt="Quera" />
+        <span>DevOps Bootcamp</span>
+      </div>
+      <nav class="nav">
+        <a href="#session-1">Session 1</a>
+        <a href="#session-2">Session 2</a>
+        <a href="#labs">Labs</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <div class="hero">
+      <div class="hero-badge">Instructor-led training · Docker track</div>
+      <h1>Quera DevOps Bootcamp<br /><em>Docker Mastery</em></h1>
+      <p>
+        A practical two-session course covering container fundamentals, Dockerfiles,
+        multi-stage builds, Compose, networking, volumes, registries, and troubleshooting —
+        with runnable samples you can teach and demo live.
+      </p>
+      <div class="session-pills">
+        <div class="pill">Session 1 · Docker Fundamentals</div>
+        <div class="pill">Session 2 · Docker Compose &amp; Ops</div>
+      </div>
+    </div>
+
+    <div class="toc" id="toc">
+      <h2>Course outline</h2>
+      <div class="toc-grid">
+        <div>
+          <div class="session-label">Session 1</div>
+          <ol>
+            <li><a href="#s1-containerization">Containerization &amp; OCI</a></li>
+            <li><a href="#s1-vm">Containers vs Virtual Machines</a></li>
+            <li><a href="#s1-architecture">Docker Engine Components</a></li>
+            <li><a href="#s1-mono-micro">Monolithic vs Microservice</a></li>
+            <li><a href="#s1-cgroups">cgroups &amp; Namespaces</a></li>
+            <li><a href="#s1-install">Docker Installation</a></li>
+            <li><a href="#s1-images">Images and Containers</a></li>
+            <li><a href="#s1-commands">Basic Commands</a></li>
+            <li><a href="#s1-dockerfiles">Dockerfiles</a></li>
+            <li><a href="#s1-layers">Layers and Build Cache</a></li>
+            <li><a href="#s1-multistage">Multi-stage Builds</a></li>
+          </ol>
+        </div>
+        <div>
+          <div class="session-label">Session 2</div>
+          <ol>
+            <li><a href="#s2-compose">Docker Compose</a></li>
+            <li><a href="#s2-networking">Container Networking</a></li>
+            <li><a href="#s2-volumes">Volumes &amp; Persistent Storage</a></li>
+            <li><a href="#s2-config">Configuration and Secrets</a></li>
+            <li><a href="#s2-registry">Container Registries</a></li>
+            <li><a href="#s2-logs">Logs and Troubleshooting</a></li>
+            <li><a href="#s2-stateful">Stateless vs Stateful</a></li>
+            <li><a href="#labs">End-to-end Labs</a></li>
+          </ol>
+        </div>
+      </div>
+    </div>
+
+    <!-- ===================== SESSION 1 ===================== -->
+    <section class="session" id="session-1">
+      <div class="session-banner">
+        <h2>Session 1 — Docker Fundamentals</h2>
+        <p>
+          Containers and VMs, images, Dockerfiles, layers, build cache, and multi-stage builds.
+          Goal: students can build, run, and optimize a real containerized app.
+        </p>
+      </div>
+
+      <article class="topic" id="s1-containerization">
+        <h3><span class="num">01</span> Containerization</h3>
+        <h4>What is a container?</h4>
+        <p>
+          A <strong>container</strong> is a unit of software that packages code and its dependencies
+          so the application runs quickly and reliably across computing environments.
+          Containers are a form of <em>operating system virtualization</em>: they share the host kernel
+          and isolate processes using Linux features such as namespaces and cgroups.
+        </p>
+
+        <h4>Why containers?</h4>
+        <ul>
+          <li><strong>Less overhead</strong> — no full guest OS image like a traditional VM.</li>
+          <li><strong>Increased portability</strong> — deploy the same artifact across OS and hardware platforms.</li>
+          <li><strong>Consistent operation</strong> — runs the same in laptop, CI, and production.</li>
+          <li><strong>Greater efficiency</strong> — faster deploy, patch, and scale cycles.</li>
+          <li><strong>Better application development</strong> — accelerates Dev, Test, and Prod loops.</li>
+        </ul>
+
+        <h4>Docker benefits (quick view)</h4>
+        <div class="grid-2">
+          <div class="compare">
+            <h5>Core benefits</h5>
+            <ul>
+              <li>Portability across environments</li>
+              <li>Process isolation</li>
+              <li>Lightweight &amp; fast startup</li>
+              <li>Easy horizontal scaling</li>
+            </ul>
+          </div>
+          <div class="compare">
+            <h5>Team impact</h5>
+            <ul>
+              <li>Security via isolation</li>
+              <li>Simple CLI / API UX</li>
+              <li>Lower infra cost vs many VMs</li>
+              <li>Build · Share · Run workflow</li>
+            </ul>
+          </div>
+        </div>
+
+        <h4>What is Docker?</h4>
+        <p>
+          Docker is a platform for <strong>building, shipping, and running</strong> applications in containers.
+          Developers package the app and dependencies into a portable image; any machine with Docker
+          can run that image consistently.
+        </p>
+        <div class="callout">
+          <strong>Build · Share · Run</strong> — create an image, push it to a registry, pull and run it anywhere Docker is installed.
+        </div>
+
+        <h4>OCI Standard</h4>
+        <p>
+          The <strong>Open Container Initiative (OCI)</strong> is an open governance structure that defines
+          industry standards for container <em>image formats</em> and <em>runtimes</em>.
+          Docker Engine implements OCI-compatible images and runtimes, which means images are portable
+          across compliant tools (containerd, CRI-O, Podman, etc.).
+        </p>
+      </article>
+
+      <article class="topic" id="s1-vm">
+        <h3><span class="num">02</span> Containers vs Virtual Machines</h3>
+        <p>
+          Both isolate workloads, but at different layers. VMs virtualize hardware with a hypervisor
+          and run a full guest OS. Containers share the host kernel and isolate user-space processes.
+        </p>
+
+        <figure class="diagram">
+          <img src="assets/linux-containers-architecture.png" alt="Linux Containers Architecture" />
+          <figcaption>Linux Containers Architecture — multiple containers share one Kernel and Hardware via the Linux Containers Interface.</figcaption>
+        </figure>
+
+        <table>
+          <thead>
+            <tr>
+              <th></th>
+              <th>Virtual Machine</th>
+              <th>Container</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Isolation</strong></td>
+              <td>Hardware-level (hypervisor)</td>
+              <td>OS-level (namespaces + cgroups)</td>
+            </tr>
+            <tr>
+              <td><strong>Guest OS</strong></td>
+              <td>Full OS per VM</td>
+              <td>Shares host kernel</td>
+            </tr>
+            <tr>
+              <td><strong>Startup</strong></td>
+              <td>Seconds to minutes</td>
+              <td>Milliseconds to seconds</td>
+            </tr>
+            <tr>
+              <td><strong>Size</strong></td>
+              <td>GBs typical</td>
+              <td>MBs to hundreds of MBs</td>
+            </tr>
+            <tr>
+              <td><strong>Density</strong></td>
+              <td>Fewer per host</td>
+              <td>Many per host</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div class="callout ok">
+          Teaching tip: containers are not “tiny VMs” — they are isolated processes. That mental model helps when debugging networking, mounts, and PID visibility.
+        </div>
+      </article>
+
+      <article class="topic" id="s1-architecture">
+        <h3><span class="num">03</span> Docker Engine Components</h3>
+        <p>
+          The Docker Engine is composed of a <strong>CLI client</strong>, a <strong>REST API</strong>, and the
+          <strong>dockerd daemon</strong>. The daemon manages objects: containers, images, networks, and volumes.
+        </p>
+        <figure class="diagram">
+          <img src="assets/docker-components.png" alt="Docker Component diagram" />
+          <figcaption>Docker Client (CLI) → REST API → Docker Daemon manages containers, images, networks, and volumes.</figcaption>
+        </figure>
+        <ul>
+          <li><strong>Client (docker CLI)</strong> — user-facing commands like <code>docker run</code>, <code>build</code>, <code>ps</code>.</li>
+          <li><strong>REST API</strong> — the protocol between client and daemon.</li>
+          <li><strong>Server (dockerd)</strong> — long-running process that creates and manages Docker objects.</li>
+        </ul>
+      </article>
+
+      <article class="topic" id="s1-mono-micro">
+        <h3><span class="num">04</span> Monolithic vs Microservice</h3>
+        <p>
+          Containers shine when you deploy independently deployable units. Understanding monolith vs microservices
+          helps explain <em>why</em> teams adopt Docker and Compose / Kubernetes later.
+        </p>
+
+        <h4>Monolithic architecture</h4>
+        <p>
+          All components are combined into a single, unified application. The entire app runs as one process
+          (or a tightly coupled deployable), sharing memory and often one database.
+        </p>
+        <figure class="diagram">
+          <img src="assets/monolithic-architecture.png" alt="Monolithic Architecture" />
+          <figcaption>Monolith: one deployable app talking to a single shared database.</figcaption>
+        </figure>
+        <div class="grid-2">
+          <div class="compare good">
+            <h5>Advantages</h5>
+            <ul>
+              <li>Low complexity</li>
+              <li>Easy to deploy (one artifact)</li>
+            </ul>
+          </div>
+          <div class="compare bad">
+            <h5>Disadvantages</h5>
+            <ul>
+              <li>Slow performance under growth</li>
+              <li>Hard to scale selectively</li>
+              <li>Single point of failure</li>
+              <li>Slower continuous delivery for large codebases</li>
+            </ul>
+          </div>
+        </div>
+
+        <h4>Microservice architecture</h4>
+        <p>
+          A large application is broken into smaller, independent services that communicate through APIs.
+          Each service can be developed, deployed, scaled, and failed independently — often with its own database.
+        </p>
+        <figure class="diagram">
+          <img src="assets/microservice-architecture.png" alt="Microservice Architecture" />
+          <figcaption>Microservices: gateway/API front, independent services, database-per-service pattern.</figcaption>
+        </figure>
+        <div class="grid-2">
+          <div class="compare good">
+            <h5>Advantages</h5>
+            <ul>
+              <li>Loosely coupled</li>
+              <li>Agile and flexible</li>
+              <li>Independent development</li>
+              <li>Fault isolation</li>
+              <li>Mixed technology stack</li>
+              <li>Easy selective scaling</li>
+            </ul>
+          </div>
+          <div class="compare bad">
+            <h5>Disadvantages</h5>
+            <ul>
+              <li>Higher complexity</li>
+              <li>Data consistency challenges</li>
+              <li>Requires strong automation</li>
+              <li>Harder distributed debugging</li>
+            </ul>
+          </div>
+        </div>
+      </article>
+
+      <article class="topic" id="s1-cgroups">
+        <h3><span class="num">05</span> cgroups &amp; Namespaces</h3>
+        <p>
+          Under the hood, Linux containers rely on two kernel features:
+          <strong>cgroups</strong> (resource limits) and <strong>namespaces</strong> (visibility isolation).
+        </p>
+
+        <h4>cgroups — limits how much you can use</h4>
+        <p>
+          Control groups (cgroups) limit, account for, and isolate resource usage of a collection of processes.
+          Work began at Google in 2006 as “process containers.”
+        </p>
+        <ul>
+          <li><strong>Memory</strong> — do not exceed a configured memory limit (includes page cache in some setups)</li>
+          <li><strong>CPU</strong> — share / quota of CPU time</li>
+          <li><strong>Block I/O</strong> — disk throughput limits</li>
+          <li><strong>Network</strong> — related traffic shaping / accounting (depending on setup)</li>
+        </ul>
+        <p>Capabilities of cgroups:</p>
+        <ul>
+          <li><strong>Resource limiting</strong></li>
+          <li><strong>Prioritization</strong> — some groups get a larger CPU / I/O share</li>
+          <li><strong>Accounting</strong> — measure usage (billing, capacity planning)</li>
+          <li><strong>Control</strong> — freeze, checkpoint, restart process groups</li>
+        </ul>
+        <pre><code># Demo: limit a container to 128MB RAM and 0.5 CPU
+docker run --rm -it --memory=128m --cpus=0.5 alpine sh</code></pre>
+
+        <h4>Namespaces — limits what you can see / use</h4>
+        <p>
+          Namespaces partition kernel resources so one set of processes sees one view of the system,
+          while another set sees a different view.
+        </p>
+        <table>
+          <thead>
+            <tr><th>Namespace</th><th>What it isolates</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><code>mount</code></td><td>Filesystem mount points</td></tr>
+            <tr><td><code>UTS</code></td><td>Hostname / domain name</td></tr>
+            <tr><td><code>IPC</code></td><td>Inter-process communication</td></tr>
+            <tr><td><code>network</code></td><td>Network stack, interfaces, IPs, ports</td></tr>
+            <tr><td><code>pid</code></td><td>Process ID tree</td></tr>
+            <tr><td><code>user</code></td><td>User and group IDs (UID/GID mapping)</td></tr>
+          </tbody>
+        </table>
+
+        <h4>Creating a namespace (advanced demo)</h4>
+        <pre><code>id
+# Create a new user + PID namespace, map root, and open a shell
+unshare --user --pid --map-root-user --mount-proc --fork bash
+
+# List namespaces (example)
+lsns --output-all | head -1
+lsns --output-all | grep -i user</code></pre>
+        <div class="callout">
+          For students who already know Docker: <code>unshare ... bash</code> is conceptually similar to
+          entering an isolated environment like <code>docker exec -it &lt;container&gt; /bin/bash</code>.
+        </div>
+      </article>
+
+      <article class="topic" id="s1-install">
+        <h3><span class="num">06</span> Docker Installation (Ubuntu)</h3>
+        <p>Official apt repository method:</p>
+        <pre><code>sudo apt-get install \
+  ca-certificates \
+  curl \
+  gnupg \
+  lsb-release
+
+sudo mkdir -p /etc/apt/keyrings
+curl -fsSL https://download.docker.com/linux/ubuntu/gpg \
+  | sudo gpg --dearmor -o /etc/apt/keyrings/docker.gpg
+
+echo \
+"deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.gpg] \
+https://download.docker.com/linux/ubuntu \
+$(lsb_release -cs) stable" \
+| sudo tee /etc/apt/sources.list.d/docker.list > /dev/null
+
+sudo apt update
+sudo apt-get install docker-ce docker-ce-cli containerd.io docker-compose-plugin
+# optional legacy package name (prefer the plugin above):
+# sudo apt install docker-compose -y</code></pre>
+
+        <p>Quick install script (convenient for labs):</p>
+        <pre><code>curl -sSL https://get.docker.com/ | sh
+sudo usermod -aG docker $USER
+# log out/in, then:
+docker version
+docker run hello-world</code></pre>
+        <div class="callout warn">
+          After adding your user to the <code>docker</code> group, re-login is required for group membership to apply.
+        </div>
+      </article>
+
+      <article class="topic" id="s1-images">
+        <h3><span class="num">07</span> Images and Containers</h3>
+        <h4>Image</h4>
+        <p>
+          A Docker <strong>image</strong> is a read-only template used to create containers —
+          a set of layered filesystem changes plus metadata (entrypoint, env, exposed ports, etc.).
+        </p>
+        <ul>
+          <li><strong>Base image</strong> — often built <code>FROM scratch</code> or a minimal rootfs; the first layer foundation.</li>
+          <li><strong>Parent image</strong> — the image you extend with <code>FROM</code> (e.g. <code>golang:alpine</code>, <code>nginx:alpine</code>).</li>
+        </ul>
+
+        <h4>Container</h4>
+        <p>
+          A <strong>container</strong> is a runnable instance of an image: a process (or process tree) plus
+          writable layer, networking, and mounts managed by the Docker daemon.
+        </p>
+        <pre><code># Pull an image
+docker pull nginx:alpine
+
+# Create &amp; start a container from that image
+docker run -d --name web -p 8080:80 nginx:alpine
+
+# Inspect
+docker images
+docker ps
+docker inspect web</code></pre>
+      </article>
+
+      <article class="topic" id="s1-commands">
+        <h3><span class="num">08</span> Docker Basic Commands</h3>
+        <pre><code># 1) Run interactively (fixed: use -it, not --it)
+docker run -it --name nginx nginx:alpine
+
+# Open a shell in alpine-based nginx (if shell exists)
+docker run -it --rm nginx:alpine sh
+
+# 2) List containers
+docker ps          # running
+docker ps -a       # all
+
+# 3) Attach / exec
+docker exec -it nginx sh
+
+# 4) List images
+docker images
+# or: docker image ls
+
+# 5) Stop &amp; remove
+docker stop nginx
+docker rm nginx
+
+# Remove all exited containers
+docker rm $(docker ps -q -f "status=exited")
+
+# 6) Backup (save) an image to a tar file
+docker save -o hello-nodejs.tar farshadnikfetrat/hello-nodejs:1f013278
+
+# 7) Restore (load) an image from tar
+docker load -i hello-nodejs.tar</code></pre>
+        <div class="callout warn">
+          Common typo in notes: <code>docker run --it</code> is invalid. Correct flags are <code>-i</code> (interactive) and <code>-t</code> (TTY) → <code>-it</code>.
+        </div>
+      </article>
+
+      <article class="topic" id="s1-dockerfiles">
+        <h3><span class="num">09</span> Dockerfiles</h3>
+        <p>
+          A <strong>Dockerfile</strong> is a text file of instructions that builds an image.
+          Each instruction usually creates a new layer.
+        </p>
+
+        <h4>Common instructions</h4>
+        <table>
+          <thead>
+            <tr><th>Instruction</th><th>Purpose</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><code>FROM</code></td><td>Set parent/base image</td></tr>
+            <tr><td><code>WORKDIR</code></td><td>Set working directory</td></tr>
+            <tr><td><code>COPY</code> / <code>ADD</code></td><td>Copy files into the image</td></tr>
+            <tr><td><code>RUN</code></td><td>Execute build-time commands</td></tr>
+            <tr><td><code>ENV</code></td><td>Environment variables</td></tr>
+            <tr><td><code>EXPOSE</code></td><td>Document listening ports</td></tr>
+            <tr><td><code>CMD</code> / <code>ENTRYPOINT</code></td><td>Default process at runtime</td></tr>
+          </tbody>
+        </table>
+
+        <h4>Sample app — Hello World in Go</h4>
+        <p class="cmd-label">main.go</p>
+        <pre><code>package main
+
+import (
+  "fmt"
+  "log"
+  "net/http"
+)
+
+func handler(w http.ResponseWriter, r *http.Request) {
+  fmt.Fprintf(w, "Hello from the webserver")
+}
+
+func main() {
+  http.HandleFunc("/", handler)
+  log.Fatal(http.ListenAndServe("0.0.0.0:8080", nil))
+}</code></pre>
+
+        <h4>Dockerfile Version 1 — golang:1.8 (~719MB)</h4>
+        <pre><code># Image size is large because the full Go toolchain remains in the final image
+FROM golang:1.8
+WORKDIR /go/src/app
+COPY main.go .
+RUN go build -o webserver .
+CMD ["./webserver"]</code></pre>
+        <pre><code>docker build . -t hello-go:1
+# App listens on 8080 inside the container — map host 8080 → container 8080
+docker run -p 8080:8080 -d --name hello1 hello-go:1
+curl http://localhost:8080</code></pre>
+
+        <h4>Dockerfile Version 2 — golang:alpine (~300MB)</h4>
+        <pre><code># Smaller base, but compiler still shipped in the runtime image
+FROM golang:alpine
+WORKDIR /go/src/app
+RUN go mod init app
+COPY main.go .
+RUN go build -o webserver .
+CMD ["./webserver"]</code></pre>
+        <pre><code>docker build . -t hello-go:2
+docker run -p 8080:8080 -d --name hello2 hello-go:2</code></pre>
+        <div class="callout">
+          Note: original lab notes mapped <code>-p 80:80</code>, but the Go server listens on <strong>8080</strong>.
+          Use <code>-p 8080:8080</code> (or change the app / add <code>EXPOSE 8080</code>).
+        </div>
+      </article>
+
+      <article class="topic" id="s1-layers">
+        <h3><span class="num">10</span> Layers and Build Cache</h3>
+        <p>
+          Images are stacked <strong>layers</strong>. Each Dockerfile instruction that changes the filesystem
+          typically adds a layer. Docker reuses cached layers when inputs have not changed — this is the
+          <strong>build cache</strong>.
+        </p>
+        <ul>
+          <li>Order instructions from least → most frequently changing.</li>
+          <li>Copy dependency manifests before source code to cache package installs.</li>
+          <li>Combine related <code>RUN</code> steps when it reduces layer churn (balance readability vs cache).</li>
+          <li>Use <code>.dockerignore</code> to keep build context small and cache-friendly.</li>
+        </ul>
+
+        <p class="cmd-label">.dockerignore</p>
+        <pre><code>.git
+*.md
+tmp
+node_modules
+bin
+*.tar</code></pre>
+
+        <p class="cmd-label">Cache-friendly Node example</p>
+        <pre><code>FROM node:20-alpine
+WORKDIR /app
+
+# Dependencies change less often than source — cache this layer
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev
+
+# Source changes frequently — invalidated after deps
+COPY . .
+EXPOSE 3000
+CMD ["node", "server.js"]</code></pre>
+
+        <pre><code># See image history / layers
+docker history hello-go:2
+
+# Force rebuild without cache
+docker build --no-cache -t hello-go:2 .
+
+# BuildKit (recommended)
+DOCKER_BUILDKIT=1 docker build -t hello-go:2 .</code></pre>
+      </article>
+
+      <article class="topic" id="s1-multistage">
+        <h3><span class="num">11</span> Multi-stage Builds</h3>
+        <p>
+          Multi-stage builds use multiple <code>FROM</code> stages. Compile in a fat builder image,
+          then copy only the binary into a tiny runtime image. Result: much smaller, safer production images.
+        </p>
+
+        <h4>Dockerfile Version 3 — Multi-stage (~11.9MB)</h4>
+        <pre><code># Builder stage
+FROM golang:alpine AS builder
+WORKDIR /go/src/app
+COPY main.go .
+RUN go mod init app
+RUN go build -o webserver .
+
+# Runtime stage — no Go compiler
+FROM alpine:3.20
+WORKDIR /app
+COPY --from=builder /go/src/app/webserver /app/webserver
+EXPOSE 8080
+CMD ["./webserver"]</code></pre>
+        <pre><code>docker build . -t hello-go:3
+docker run -p 8080:8080 -d --name hello3 hello-go:3
+
+# Compare sizes
+docker images 'hello-go'</code></pre>
+
+        <div class="grid-2">
+          <div class="compare">
+            <h5>hello-go:1</h5>
+            <ul><li>~719MB</li><li>Full toolchain in prod image</li></ul>
+          </div>
+          <div class="compare">
+            <h5>hello-go:3</h5>
+            <ul><li>~12MB</li><li>Binary-only runtime</li></ul>
+          </div>
+        </div>
+        <div class="callout ok">
+          Teaching punchline: same app, ~60× smaller image, smaller attack surface, faster pulls — by using multi-stage builds.
+        </div>
+      </article>
+    </section>
+
+    <!-- ===================== SESSION 2 ===================== -->
+    <section class="session" id="session-2">
+      <div class="session-banner">
+        <h2>Session 2 — Docker Compose &amp; Day-2 Ops</h2>
+        <p>
+          Compose multi-service apps, networking, volumes, config/secrets, registries,
+          and practical logging / troubleshooting.
+        </p>
+      </div>
+
+      <article class="topic" id="s2-compose">
+        <h3><span class="num">12</span> Docker Compose</h3>
+        <p>
+          <strong>Docker Compose</strong> defines and runs multi-container applications using a YAML file.
+          One command brings up networks, volumes, and services with the right wiring.
+        </p>
+
+        <h4>Project layout</h4>
+        <pre><code>compose-demo/
+├── docker-compose.yml
+├── web/
+│   ├── Dockerfile
+│   └── app.py
+└── .env</code></pre>
+
+        <p class="cmd-label">web/app.py</p>
+        <pre><code>from flask import Flask
+import os
+import redis
+
+app = Flask(__name__)
+r = redis.Redis(host=os.getenv("REDIS_HOST", "redis"), port=6379)
+
+@app.get("/")
+def index():
+    visits = r.incr("hits")
+    return f"Hello from Compose! visits={visits}\n"
+
+if __name__ == "__main__":
+    app.run(host="0.0.0.0", port=5000)</code></pre>
+
+        <p class="cmd-label">web/Dockerfile</p>
+        <pre><code>FROM python:3.12-slim
+WORKDIR /app
+RUN pip install --no-cache-dir flask redis
+COPY app.py .
+EXPOSE 5000
+CMD ["python", "app.py"]</code></pre>
+
+        <p class="cmd-label">docker-compose.yml</p>
+        <pre><code>services:
+  web:
+    build: ./web
+    ports:
+      - "5000:5000"
+    environment:
+      REDIS_HOST: redis
+    depends_on:
+      - redis
+    networks:
+      - appnet
+
+  redis:
+    image: redis:7-alpine
+    volumes:
+      - redis-data:/data
+    networks:
+      - appnet
+
+volumes:
+  redis-data:
+
+networks:
+  appnet:</code></pre>
+
+        <pre><code>docker compose up --build -d
+curl http://localhost:5000
+docker compose ps
+docker compose logs -f web
+docker compose down          # stop &amp; remove containers/network
+docker compose down -v       # also remove named volumes</code></pre>
+      </article>
+
+      <article class="topic" id="s2-networking">
+        <h3><span class="num">13</span> Container Networking</h3>
+        <p>
+          Docker networks control how containers reach each other and the outside world.
+          On user-defined bridge networks, Compose services resolve each other by <strong>service name</strong> (DNS).
+        </p>
+
+        <table>
+          <thead>
+            <tr><th>Driver</th><th>Use case</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><code>bridge</code></td><td>Default single-host networking (lab / Compose)</td></tr>
+            <tr><td><code>host</code></td><td>Container shares host network stack (Linux)</td></tr>
+            <tr><td><code>none</code></td><td>No external network</td></tr>
+            <tr><td><code>overlay</code></td><td>Multi-host Swarm networking</td></tr>
+          </tbody>
+        </table>
+
+        <pre><code># Create a user-defined bridge
+docker network create appnet
+
+docker run -d --name redis --network appnet redis:7-alpine
+docker run -d --name web --network appnet -p 5000:5000 my-web:latest
+
+# Inside web, hostname "redis" resolves to the redis container
+docker exec -it web ping -c 2 redis
+
+docker network ls
+docker network inspect appnet</code></pre>
+
+        <div class="callout">
+          Prefer user-defined networks over the legacy default bridge when containers must talk by name.
+        </div>
+      </article>
+
+      <article class="topic" id="s2-volumes">
+        <h3><span class="num">14</span> Volumes and Persistent Storage</h3>
+        <p>
+          Containers are ephemeral. Anything written to the writable container layer is lost when the
+          container is removed — unless you attach persistent storage.
+        </p>
+
+        <table>
+          <thead>
+            <tr><th>Type</th><th>Description</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Named volume</strong></td>
+              <td>Managed by Docker (<code>docker volume</code>). Best default for databases.</td>
+            </tr>
+            <tr>
+              <td><strong>Bind mount</strong></td>
+              <td>Maps a host path into the container. Great for live code reload in labs.</td>
+            </tr>
+            <tr>
+              <td><strong>tmpfs</strong></td>
+              <td>In-memory mount (Linux). Good for secrets/scratch that must not hit disk.</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <pre><code># Named volume
+docker volume create pgdata
+docker run -d --name db \
+  -e POSTGRES_PASSWORD=secret \
+  -v pgdata:/var/lib/postgresql/data \
+  postgres:16-alpine
+
+# Bind mount (dev)
+docker run --rm -it -v "$PWD":/app -w /app node:20-alpine sh
+
+# Inspect / clean
+docker volume ls
+docker volume inspect pgdata
+docker volume rm pgdata</code></pre>
+      </article>
+
+      <article class="topic" id="s2-config">
+        <h3><span class="num">15</span> Configuration and Secrets</h3>
+        <p>
+          Configure containers with environment variables, env files, and (in Swarm) secrets.
+          Never bake production secrets into images.
+        </p>
+
+        <p class="cmd-label">.env (Compose)</p>
+        <pre><code>POSTGRES_USER=app
+POSTGRES_PASSWORD=change-me
+POSTGRES_DB=shop</code></pre>
+
+        <pre><code>services:
+  db:
+    image: postgres:16-alpine
+    env_file: .env
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+
+  api:
+    image: myapi:1
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+    depends_on: [db]</code></pre>
+
+        <h4>Runtime flags</h4>
+        <pre><code>docker run -e APP_ENV=production \
+  --env-file ./prod.env \
+  myapp:1
+
+# Read-only root FS + tmpfs for /tmp (hardening demo)
+docker run --read-only --tmpfs /tmp myapp:1</code></pre>
+
+        <div class="callout warn">
+          Do not commit real secrets to Git. Use env files that are gitignored, a secret manager,
+          or platform secrets (Swarm/Kubernetes).
+        </div>
+      </article>
+
+      <article class="topic" id="s2-registry">
+        <h3><span class="num">16</span> Container Registries</h3>
+        <p>
+          A <strong>Docker registry</strong> stores and distributes named images.
+          An image can have multiple versions identified by <strong>tags</strong>.
+          A registry is organized into <strong>repositories</strong>; each repository holds versions of a specific image.
+        </p>
+
+        <h4>Docker Hub</h4>
+        <p>
+          Docker Hub is a popular public registry to create, manage, and deliver container images.
+          Anonymous pulls are rate-limited — create a Docker Hub account for class labs when needed.
+        </p>
+
+        <pre><code># Login
+docker login
+
+# Tag for your namespace
+docker tag hello-go:3 YOUR_DOCKERHUB_USER/hello-go:3
+docker tag YOUR_DOCKERHUB_USER/hello-go:3 YOUR_DOCKERHUB_USER/hello-go:latest
+
+# Push / pull
+docker push YOUR_DOCKERHUB_USER/hello-go:3
+docker pull YOUR_DOCKERHUB_USER/hello-go:3
+
+# Private / local registry example
+docker run -d -p 5000:5000 --name registry registry:2
+docker tag hello-go:3 localhost:5000/hello-go:3
+docker push localhost:5000/hello-go:3</code></pre>
+      </article>
+
+      <article class="topic" id="s2-logs">
+        <h3><span class="num">17</span> Logs and Troubleshooting</h3>
+        <p>A practical debug loop for live demos and student labs:</p>
+        <ol>
+          <li>Is the container running? <code>docker ps -a</code></li>
+          <li>What did it print? <code>docker logs</code></li>
+          <li>Can you enter it? <code>docker exec</code></li>
+          <li>How was it configured? <code>docker inspect</code></li>
+          <li>Resources / events? <code>docker stats</code>, <code>docker events</code></li>
+        </ol>
+
+        <pre><code># Logs
+docker logs web
+docker logs -f --tail=100 web
+docker compose logs -f --tail=200
+
+# Inspect networking &amp; mounts
+docker inspect web | less
+docker port web
+
+# Resource usage
+docker stats
+
+# Copy files out for debugging
+docker cp web:/app/app.log ./app.log
+
+# Restart policy demo
+docker update --restart unless-stopped web
+
+# Clean up disk pressure (careful in shared labs)
+docker system df
+docker system prune</code></pre>
+
+        <h4>Common failures checklist</h4>
+        <table>
+          <thead>
+            <tr><th>Symptom</th><th>Likely cause</th><th>Check</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Port already allocated</td>
+              <td>Host port conflict</td>
+              <td>Change <code>-p</code> / stop other process</td>
+            </tr>
+            <tr>
+              <td>Connection refused between services</td>
+              <td>Wrong network / wrong hostname</td>
+              <td>Same user-defined network; use service name</td>
+            </tr>
+            <tr>
+              <td>Data lost after recreate</td>
+              <td>No volume mounted</td>
+              <td>Named volume on data path</td>
+            </tr>
+            <tr>
+              <td>Image pull rate limit</td>
+              <td>Anonymous Hub pulls</td>
+              <td><code>docker login</code></td>
+            </tr>
+            <tr>
+              <td>Permission denied on volume</td>
+              <td>UID mismatch</td>
+              <td>Align user or ownership</td>
+            </tr>
+          </tbody>
+        </table>
+      </article>
+
+      <article class="topic" id="s2-stateful">
+        <h3><span class="num">18</span> Stateless vs Stateful Applications</h3>
+        <div class="grid-2">
+          <div class="compare">
+            <h5>Stateless</h5>
+            <ul>
+              <li>Does not store client session/data from previous requests in the app process</li>
+              <li>Each request is independent</li>
+              <li>Easy to scale horizontally (more replicas)</li>
+              <li>Ideal for web APIs behind a load balancer</li>
+            </ul>
+          </div>
+          <div class="compare">
+            <h5>Stateful</h5>
+            <ul>
+              <li>Remembers previous interactions / persists state</li>
+              <li>Needs durable storage (volumes) or sticky sessions</li>
+              <li>Databases, queues, caches with persistence</li>
+              <li>Scale carefully (replication, failover)</li>
+            </ul>
+          </div>
+        </div>
+        <div class="callout">
+          In Docker terms: keep app containers <strong>stateless</strong> when possible; put durable state in
+          databases/volumes, not in the container writable layer.
+        </div>
+      </article>
+    </section>
+
+    <!-- ===================== LABS ===================== -->
+    <section class="session" id="labs">
+      <div class="session-banner">
+        <h2>Hands-on Labs</h2>
+        <p>Suggested classroom exercises that map directly to the two sessions.</p>
+      </div>
+
+      <article class="topic">
+        <h3><span class="num">Lab A</span> Session 1 — Optimize the Go image</h3>
+        <ol>
+          <li>Create <code>main.go</code> and build <code>hello-go:1</code>, <code>:2</code>, and multi-stage <code>:3</code>.</li>
+          <li>Compare sizes with <code>docker images</code>.</li>
+          <li>Break the build cache intentionally (edit <code>main.go</code>) and observe which layers rebuild.</li>
+          <li>Add a <code>.dockerignore</code> and discuss build context size.</li>
+        </ol>
+      </article>
+
+      <article class="topic">
+        <h3><span class="num">Lab B</span> Session 2 — Compose a web + Redis stack</h3>
+        <ol>
+          <li>Implement the Flask + Redis Compose sample above.</li>
+          <li>Verify DNS: from <code>web</code>, resolve host <code>redis</code>.</li>
+          <li>Restart Redis and confirm visit counter persistence via the named volume.</li>
+          <li>Push <code>web</code> image to Docker Hub (or a local registry) and redeploy by image name.</li>
+          <li>Break the app (wrong env var) and fix it using logs + inspect.</li>
+        </ol>
+      </article>
+
+      <article class="topic">
+        <h3><span class="num">Cheat sheet</span> Commands students will use most</h3>
+        <pre><code>docker build -t name:tag .
+docker run -d --name c -p HOST:CONTAINER image
+docker ps -a && docker logs -f c && docker exec -it c sh
+docker compose up --build -d && docker compose logs -f
+docker compose down -v
+docker image ls && docker system df</code></pre>
+      </article>
+    </section>
+
+    <footer class="footer">
+      <div>
+        <img src="assets/quera-logo.png" alt="Quera" />
+        <div>DevOps Bootcamp · Docker track · Instructor materials</div>
+      </div>
+      <div>All content in English · For classroom teaching &amp; demos</div>
+    </footer>
+  </main>
+</body>
+</html>
