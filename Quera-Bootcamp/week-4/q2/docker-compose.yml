@@ -1,0 +1,42 @@
+version: "3"
+services:
+  app:
+    build: ./app
+    ports:
+      - "127.0.0.1:${QR_PORT:-18442}:8080"
+    environment:
+      APP_MODE: postgres
+      APP_ENV: ${APP_ENV:-lab}
+      PGHOST: db
+      PGDATABASE: queue
+      PGUSER: queue
+      DB_PASSWORD_FILE: /run/secrets/db_password
+    secrets:
+      - db_password
+    depends_on:
+      db:
+        condition: service_healthy
+  db:
+    image: ghcr.io/qregistry/standard/postgres:16-alpine
+    environment:
+      POSTGRES_DB: queue
+      POSTGRES_USER: queue
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_password
+    secrets:
+      - db_password
+    volumes:
+      - ./init.sql:/docker-entrypoint-initdb.d/01-queue.sql:ro
+      - queue_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "queue", "-d", "queue"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
+
+volumes:
+  queue_data:
+
+secrets:
+  db_password:
+    file: ./.secrets/db_password.txt

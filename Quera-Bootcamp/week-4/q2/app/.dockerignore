@@ -1,0 +1,5 @@
+local/
+.env
+.secrets/
+*.zip
+evidence.md
