@@ -35,6 +35,7 @@ Complete project exercises live under [`projects/`](projects/):
 - [Analyze Log Detector](projects/Analyze-Log-Detector/) — Nginx access-log analysis scripts.
 - [Basic Dockerfile](projects/Basic%20Dockerfile/README.md) — introductory Docker image exercise.
 - [Multi-Container Application](projects/Multi-Container-Application/Readme.md) — Todo API deployed with Compose, with Terraform, Ansible, and CI/CD examples.
+- [Packer + Vagrant Web Server](projects/packer-vagrant-webserver/README.md) — build a reusable Nginx VM image with Packer and run it locally with Vagrant.
 - [Server Performance Stats](projects/Server%20Performance%20Stats/README.md) — Bash server metrics report.
 
 ### Separate learning material
