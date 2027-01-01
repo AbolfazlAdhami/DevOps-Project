@@ -1,0 +1,7 @@
+# Merged into the runner's registration config. This allows CI job containers
+# to reach GitLab and the Docker-in-Docker service on the lab network.
+[[runners]]
+  clone_url = "http://gitlab"
+  [runners.docker]
+    privileged = true
+    network_mode = "docker-gitlab-ci-lab"

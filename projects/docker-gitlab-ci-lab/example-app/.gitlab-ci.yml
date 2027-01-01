@@ -1,0 +1,31 @@
+stages:
+  - test
+  - image-smoke-test
+
+variables:
+  DOCKER_HOST: tcp://docker:2375
+  DOCKER_TLS_CERTDIR: ""
+
+unit-check:
+  stage: test
+  image: alpine:3.21
+  script:
+    - test -s index.html
+    - grep -q "Docker + GitLab CI lab" index.html
+    - echo "HTML smoke check passed"
+
+build-and-http-check:
+  stage: image-smoke-test
+  image: docker:cli
+  services:
+    - name: docker:dind
+      alias: docker
+      command: ["--tls=false"]
+  script:
+    - docker info
+    - docker build --tag gitlab-ci-smoke-test:$CI_COMMIT_SHORT_SHA .
+    - docker run --detach --name smoke-test -p 8081:80 gitlab-ci-smoke-test:$CI_COMMIT_SHORT_SHA
+    - for attempt in $(seq 1 20); do if docker run --rm --network container:smoke-test alpine:3.21 wget -qO- http://127.0.0.1/; then break; fi; sleep 1; done
+    - docker run --rm --network container:smoke-test alpine:3.21 wget -qO- http://127.0.0.1/ | grep -q "Docker + GitLab CI lab"
+  after_script:
+    - docker rm --force smoke-test || true

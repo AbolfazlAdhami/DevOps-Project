@@ -1,0 +1,49 @@
+services:
+  gitlab:
+    image: ${GITLAB_IMAGE:-gitlab/gitlab-ce:latest}
+    container_name: docker-gitlab-ci-lab-gitlab
+    hostname: gitlab
+    restart: unless-stopped
+    shm_size: "256m"
+    environment:
+      GITLAB_OMNIBUS_CONFIG: |
+        external_url 'http://127.0.0.1:8080'
+        gitlab_rails['gitlab_shell_ssh_port'] = 2222
+        nginx['listen_port'] = 80
+        nginx['listen_https'] = false
+        nginx['redirect_http_to_https'] = false
+        letsencrypt['enable'] = false
+    ports:
+      - "127.0.0.1:8080:80"
+      - "127.0.0.1:2222:22"
+    volumes:
+      - gitlab_config:/etc/gitlab
+      - gitlab_logs:/var/log/gitlab
+      - gitlab_data:/var/opt/gitlab
+    networks:
+      - gitlab_lab
+
+  runner:
+    image: gitlab/gitlab-runner:alpine
+    container_name: docker-gitlab-ci-lab-runner
+    restart: unless-stopped
+    depends_on:
+      - gitlab
+    volumes:
+      - runner_config:/etc/gitlab-runner
+      - ./runner-config-template.toml:/etc/gitlab-runner/config-template.toml:ro
+      - /var/run/docker.sock:/var/run/docker.sock
+    networks:
+      - gitlab_lab
+    # Runner needs access to Docker to create job containers. Only use with
+    # trusted lab projects; anyone who can run jobs can control this daemon.
+
+networks:
+  gitlab_lab:
+    name: docker-gitlab-ci-lab
+
+volumes:
+  gitlab_config:
+  gitlab_logs:
+  gitlab_data:
+  runner_config:
